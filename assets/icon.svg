@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0651a"/>
+      <stop offset="60%" stop-color="#fb8536"/>
+      <stop offset="100%" stop-color="#22a05b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <text
+    x="256"
+    y="328"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-size="250"
+    font-weight="800"
+    font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif"
+  >跃</text>
+</svg>

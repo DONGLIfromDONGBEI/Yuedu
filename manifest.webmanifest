@@ -1,0 +1,24 @@
+{
+  "name": "跃读 YueDu — Leap Into Real English Reading",
+  "short_name": "跃读",
+  "description": "Active-recall English book reader with inline fill-in-the-blank clozes, plain-English lookup, and sentence-by-sentence review.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fffaf3",
+  "theme_color": "#fffaf3",
+  "icons": [
+    {
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
