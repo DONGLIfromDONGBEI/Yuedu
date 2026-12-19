@@ -932,6 +932,7 @@ button:focus-visible, input:focus-visible {
   margin: 0 0 1.35em;
   user-select: text;
   -webkit-user-select: text;
+  contain: style;
 }
 
 /* Interactive Word Spans */

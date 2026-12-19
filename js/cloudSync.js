@@ -357,6 +357,31 @@ export async function pushBookToCloud(book) {
   return true;
 }
 
+/**
+ * Lightweight 50-byte progress update (avoids re-uploading full book chapters JSONB
+ * on every chapter switch or book open over mobile networks!).
+ */
+export async function updateBookProgressInCloud(book) {
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const client = await getSupabaseClient();
+  const { data, error } = await client
+    .from('yuedu_books')
+    .update({
+      last_chapter_index: Number(book.lastChapterIndex || 0),
+      last_opened_at: Number(book.lastOpenedAt || Date.now()),
+    })
+    .eq('user_id', user.id)
+    .eq('id', book.id)
+    .select('id');
+  if (error) throw error;
+  // If book isn't in cloud yet, fall back to full upsert once
+  if (!data || data.length === 0) {
+    return pushBookToCloud(book);
+  }
+  return true;
+}
+
 export async function softDeleteBookInCloud(bookId) {
   const user = await getCurrentUser();
   if (!user) return false;

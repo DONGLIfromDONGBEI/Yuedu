@@ -27,6 +27,7 @@ import {
   softDeleteClozeInCloud,
   subscribeAuthChanges,
   syncAllWithCloud,
+  updateBookProgressInCloud,
 } from './cloudSync.js';
 import { SAMPLE_BOOKS, buildStarterClozes } from './sampleBooks.js';
 import { parseUploadedBook } from './epubParser.js';
@@ -598,7 +599,7 @@ async function navigate(view, params = {}) {
         typeof params.chapterIndex === 'number' ? params.chapterIndex : book.lastChapterIndex || 0;
       book.lastOpenedAt = Date.now();
       await saveBook(book);
-      runBackgroundPush(() => pushBookToCloud(book));
+      runBackgroundPush(() => updateBookProgressInCloud(book));
     }
   }
   if (view === 'review') {
@@ -653,7 +654,7 @@ function renderApp() {
         book.lastChapterIndex = chIdx;
         book.lastOpenedAt = Date.now();
         await saveBook(book);
-        runBackgroundPush(() => pushBookToCloud(book));
+        runBackgroundPush(() => updateBookProgressInCloud(book));
       },
       onOpenReview: (bookId) => navigate('review', { reviewBookId: bookId }),
       onCreateCloze: handleCreateCloze,
