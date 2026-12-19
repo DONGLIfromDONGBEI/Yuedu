@@ -25,7 +25,7 @@ export function renderLibraryView(container, { books, clozes, onOpenBook, onOpen
     <main class="page-container">
       <section class="hero-banner">
         <div class="hero-copy">
-          <div class="hero-kicker">✦ Active-Recall Reading · 跃读 v1</div>
+          <div class="hero-kicker">✦ Active-Recall Reading · 跃读 v1.3</div>
           <h1 class="hero-title">
             Leap over language barriers, <span class="accent-orange">remember</span> words inside <span class="accent-green">real stories</span>.
           </h1>

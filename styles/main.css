@@ -51,9 +51,9 @@
   --cloze-green2-border: #146c3c;
   --cloze-green2-text: #ffffff;
 
-  /* Fonts */
-  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  --font-reading: 'Newsreader', Georgia, 'Times New Roman', serif;
+  /* Fonts — Instant native Apple Books / system typography (zero blocking webfont downloads) */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', sans-serif;
+  --font-reading: 'Iowan Old Style', 'New York', 'Palatino Linotype', Georgia, 'Times New Roman', serif;
 
   /* Radius & Shadows */
   --radius-sm: 8px;
