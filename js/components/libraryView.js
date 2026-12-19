@@ -82,7 +82,7 @@ export function renderLibraryView(container, { books, clozes, onOpenBook, onOpen
 
       <div class="section-header">
         <h2 class="section-title">Your Reading Shelf</h2>
-        <span style="font-size:13px;color:var(--ink-muted);font-weight:600;">Saved locally in this browser · No login needed</span>
+        <span style="font-size:13px;color:var(--ink-muted);font-weight:600;">Saved locally · Optional Cloud Sync across Mac &amp; iPhone</span>
       </div>
 
       <section class="books-grid" id="books-grid">

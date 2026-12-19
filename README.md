@@ -27,5 +27,6 @@ Then open `http://127.0.0.1:8080` in your browser.
 ## Roadmap
 - [x] Product discovery & v1 specification
 - [x] Interactive web prototype (zero-build ES modules + IndexedDB + native EPUB/TXT parser)
-- [ ] Local testing & visual polish
-- [ ] Deploy shareable test link
+- [x] Local testing, visual polish & mobile Safari / PWA support
+- [x] Deploy live link on GitHub Pages
+- [x] Supabase Cloud Sync (optional Email + Password sign-in, two-way Mac ↔ iPhone merge)

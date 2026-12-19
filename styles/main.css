@@ -241,6 +241,108 @@ button:focus-visible, input:focus-visible {
   color: var(--orange-700);
 }
 
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--orange-700);
+  background: var(--orange-50);
+  border: 1px solid var(--orange-200);
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.sync-pill:hover {
+  background: var(--orange-100);
+}
+
+.sync-pill.synced {
+  color: var(--green-700);
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+.sync-pill.synced:hover {
+  background: var(--green-100);
+}
+
+.sync-pill.syncing {
+  color: var(--orange-700);
+  background: var(--orange-100);
+  border-color: var(--orange-400);
+}
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange-500);
+  flex-shrink: 0;
+}
+
+.sync-pill.synced .sync-dot {
+  background: var(--green-500);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-soft);
+  margin-bottom: 16px;
+}
+
+.auth-tab {
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  transition: all 0.14s ease;
+}
+
+.auth-tab.active {
+  background: var(--bg-surface);
+  color: var(--orange-700);
+  box-shadow: var(--shadow-xs);
+}
+
+.auth-alert {
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.auth-alert.error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.auth-alert.success {
+  background: var(--green-50);
+  color: var(--green-700);
+  border: 1px solid var(--green-200);
+}
+
+.sync-account-card {
+  background: linear-gradient(135deg, var(--green-50), var(--bg-canvas));
+  border: 1px solid var(--green-200);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
