@@ -11,7 +11,7 @@ import {
   getAllClozes,
   saveBook as saveLocalBook,
   saveCloze as saveLocalCloze,
-} from './storage.js?v=1.4';
+} from './storage.js?v=1.5';
 
 export const SUPABASE_URL = 'https://mgoxipwnkqktajpifzaz.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Z03d1PlX7K5Cj61ZSgGZIg_yj0MYK2l';

@@ -6,8 +6,8 @@
  * - Post-submit "Continue" button jumping smoothly to the next blank
  */
 
-import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.4';
-import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.4';
+import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.5';
+import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.5';
 
 function escapeHtml(str) {
   return String(str || '')

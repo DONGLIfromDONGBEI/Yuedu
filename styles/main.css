@@ -2207,6 +2207,387 @@ button,
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   Dedicated Anki-Style Sentence Review (Setup Lobby, Focus Stage, Summary)
+   ========================================================================== */
+
+.review-setup-card {
+  background:
+    radial-gradient(circle at 92% 14%, rgba(34, 160, 91, 0.14), transparent 46%),
+    linear-gradient(145deg, #fff6ec 0%, #ffffff 68%);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  padding: 24px 24px 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.setup-section {
+  margin-bottom: 18px;
+}
+
+.setup-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.setup-select-full {
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 36px 10px 14px;
+  font-size: 14px;
+}
+
+.order-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.order-chip {
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: all 0.15s ease;
+}
+
+.order-chip:hover {
+  border-color: var(--orange-200);
+  background: var(--orange-50);
+}
+
+.order-chip.active {
+  border-color: var(--orange-500);
+  background: var(--orange-50);
+  box-shadow: 0 0 0 2px rgba(240, 101, 26, 0.15);
+}
+
+.order-chip-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.order-chip.active .order-chip-title {
+  color: var(--orange-700);
+}
+
+.order-chip-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.setup-start-btn {
+  width: 100%;
+  padding: 14px 20px;
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+.sentence-preview-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sentence-preview-btn:hover {
+  border-color: var(--orange-300, var(--orange-200));
+  box-shadow: var(--shadow-sm);
+}
+
+/* Stage 2: Dedicated Single-Sentence Focus Stage */
+.drill-stage {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 18px 18px 310px;
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+}
+
+.drill-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.drill-progress-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.drill-progress-track {
+  flex: 1;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.drill-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--orange-500), var(--green-500));
+  transition: width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.drill-progress-count {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.drill-score-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tally-ok {
+  color: var(--green-600);
+}
+
+.tally-miss {
+  color: #b45309;
+}
+
+.drill-focus-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 0 28px;
+}
+
+.drill-focus-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 24px;
+  padding: 28px 26px 32px;
+  box-shadow: var(--shadow-md);
+  animation: slideUp 0.18s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.drill-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.drill-book-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--orange-700);
+  background: var(--orange-50);
+  border: 1px solid var(--orange-100);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.drill-multi-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green-700);
+  margin-bottom: 8px;
+}
+
+.drill-sentence-text {
+  font-family: var(--font-reading);
+  font-size: clamp(21px, 3vw, 25px);
+  line-height: 1.78;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+/* Stage 3: Session Summary Card */
+.summary-card {
+  background:
+    radial-gradient(circle at 86% 12%, rgba(34, 160, 91, 0.15), transparent 44%),
+    radial-gradient(circle at 14% 88%, rgba(240, 101, 26, 0.12), transparent 46%),
+    var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 28px;
+  padding: 34px 26px 28px;
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.summary-score-ring {
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid var(--green-500);
+  background: var(--green-50);
+  box-shadow: var(--shadow-green);
+}
+
+.summary-score-ring.is-practice {
+  border-color: var(--orange-500);
+  background: var(--orange-50);
+  box-shadow: var(--shadow-orange);
+}
+
+.summary-score-pct {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-primary);
+}
+
+.summary-score-sub {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+.summary-title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.summary-subtitle {
+  margin: 0 auto 22px;
+  max-width: 440px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.summary-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.summary-stat {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 14px 10px;
+}
+
+.summary-stat.green {
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+.summary-stat.yellow {
+  background: #fef9c3;
+  border-color: #fde047;
+}
+
+.summary-stat-num {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink-primary);
+}
+
+.summary-stat-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+.summary-missed-box {
+  text-align: left;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 22px;
+}
+
+.summary-missed-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #854d0e;
+  margin-bottom: 10px;
+}
+
+.summary-missed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.summary-missed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--cloze-yellow-bg);
+  border: 1px solid var(--cloze-yellow-border);
+  color: var(--cloze-yellow-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.summary-actions .btn-primary,
+.summary-actions .btn-green,
+.summary-actions .btn-soft {
+  width: 100%;
+  padding: 12px 18px;
+}
+
+@media (max-width: 520px) {
+  .drill-focus-card {
+    padding: 22px 18px 26px;
+  }
+
+  .review-setup-card {
+    padding: 20px 16px 18px;
+  }
+}
+
 @media (pointer: fine) {
   .popover-hint-mobile {
     display: none;
