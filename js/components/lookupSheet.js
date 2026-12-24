@@ -1,9 +1,13 @@
 /**
- * 跃读 (YueDu) — Immersion-First Lookup Sheet
- * Plain, everyday English explanation first; Chinese meaning hidden until tapped.
+ * 跃读 (YueDu) — Context-Aware Lookup Sheet (v1.4)
+ * Features:
+ *  - Syllable breakdown (e.g., re·luc·tant) + IPA phonetic
+ *  - Tap-to-hear pronunciation button (real MP3 audio + iOS native English speech)
+ *  - Context-aware plain English explanation tailored to the exact sentence
+ *  - Hidden tap-to-reveal Chinese meaning
  */
 
-import { lookupSelection } from '../dictionary.js';
+import { estimateSyllables, lookupSelection, speakEnglishText } from '../dictionary.js?v=1.4';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -21,28 +25,43 @@ export function openLookupSheet({
   onCloze,
   onClose,
 }) {
-  // Remove any existing lookup sheet
   document.querySelector('#yuedu-lookup-backdrop')?.remove();
 
   const backdrop = document.createElement('div');
   backdrop.id = 'yuedu-lookup-backdrop';
   backdrop.className = 'sheet-backdrop';
 
+  const initialSyllables = estimateSyllables(text);
+
   backdrop.innerHTML = `
     <div class="lookup-card" role="dialog" aria-modal="true" aria-label="Word lookup">
       <div class="lookup-header">
-        <div>
-          <h3 class="lookup-word">${escapeHtml(text)}</h3>
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3 class="lookup-word">${escapeHtml(text)}</h3>
+            <button type="button" class="audio-play-btn" id="lookup-audio-btn" title="Listen to pronunciation" aria-label="Listen to pronunciation">
+              🔊
+            </button>
+          </div>
           <div class="lookup-meta-line" id="lookup-meta-line">
-            <span>Looking up plain English explanation…</span>
+            <span class="syllable-pill" id="lookup-syllables">${escapeHtml(initialSyllables)}</span>
+            <span id="lookup-loading-tag">Analyzing sentence context…</span>
           </div>
         </div>
         <button class="lookup-close" id="lookup-close-btn" aria-label="Close">✕</button>
       </div>
 
+      ${
+        sentenceContext
+          ? `<div class="lookup-context-quote">In context: “${escapeHtml(
+              sentenceContext.length > 170 ? sentenceContext.slice(0, 168) + '…' : sentenceContext
+            )}”</div>`
+          : ''
+      }
+
       <div class="lookup-english-box">
-        <div class="lookup-label">Plain English Meaning</div>
-        <p class="lookup-english-text" id="lookup-english-text">Loading simple explanation…</p>
+        <div class="lookup-label">Meaning in This Sentence</div>
+        <p class="lookup-english-text" id="lookup-english-text">Reading context and crafting plain-English explanation…</p>
         <p class="lookup-example" id="lookup-example" style="display:none;"></p>
       </div>
 
@@ -66,6 +85,7 @@ export function openLookupSheet({
 
   let chineseRevealed = false;
   let loadedChinese = '';
+  let loadedAudioUrl = '';
 
   const close = () => {
     backdrop.remove();
@@ -83,6 +103,13 @@ export function openLookupSheet({
   });
   backdrop.querySelector('#lookup-close-btn')?.addEventListener('click', close);
   backdrop.querySelector('#lookup-done-btn')?.addEventListener('click', close);
+
+  backdrop.querySelector('#lookup-audio-btn')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.classList.add('playing');
+    speakEnglishText(text, loadedAudioUrl);
+    setTimeout(() => btn.classList.remove('playing'), 650);
+  });
 
   backdrop.querySelector('#lookup-cloze-btn')?.addEventListener('click', () => {
     close();
@@ -107,7 +134,6 @@ export function openLookupSheet({
     }
   });
 
-  // Fetch definition asynchronously
   lookupSelection(text, sentenceContext, geminiApiKey).then((entry) => {
     if (!document.body.contains(backdrop)) return;
     const metaEl = backdrop.querySelector('#lookup-meta-line');
@@ -115,9 +141,13 @@ export function openLookupSheet({
     const exEl = backdrop.querySelector('#lookup-example');
     const srcEl = backdrop.querySelector('#lookup-source-note');
 
+    loadedAudioUrl = entry.audioUrl || '';
+    const syllablesText = entry.syllables || initialSyllables;
+
     metaEl.innerHTML = `
       ${entry.pos ? `<span class="pos-pill">${escapeHtml(entry.pos)}</span>` : ''}
-      ${entry.phonetic ? `<span>${escapeHtml(entry.phonetic)}</span>` : ''}
+      ${syllablesText ? `<span class="syllable-pill">${escapeHtml(syllablesText)}</span>` : ''}
+      ${entry.phonetic ? `<span class="phonetic-text">${escapeHtml(entry.phonetic)}</span>` : ''}
     `;
     engEl.textContent = entry.english;
     if (entry.example) {

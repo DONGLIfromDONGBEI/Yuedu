@@ -5,8 +5,8 @@
  * Earliest -> Latest, Latest -> Earliest, Random / Mixed across or within books).
  */
 
-import { computeClozeStats, getClozeStatus } from '../storage.js';
-import { AnswerDrawerController } from './answerDrawer.js';
+import { computeClozeStats, getClozeStatus } from '../storage.js?v=1.4';
+import { AnswerDrawerController } from './answerDrawer.js?v=1.4';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -355,6 +355,7 @@ export class ReviewController {
                             class="drawer-small-action"
                             data-jump-book="${escapeHtml(group.bookId)}"
                             data-jump-ch="${group.chapterIndex}"
+                            data-jump-para="${group.paragraphIndex || 0}"
                           >
                             Open in book →
                           </button>
@@ -405,7 +406,11 @@ export class ReviewController {
 
     this.container.querySelectorAll('[data-jump-book]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.onOpenBookChapter?.(btn.getAttribute('data-jump-book'), Number(btn.getAttribute('data-jump-ch')));
+        this.onOpenBookChapter?.(
+          btn.getAttribute('data-jump-book'),
+          Number(btn.getAttribute('data-jump-ch')),
+          Number(btn.getAttribute('data-jump-para') || 0)
+        );
       });
     });
 
@@ -476,6 +481,7 @@ export class ReviewController {
                 class="drawer-small-action"
                 data-jump-book="${escapeHtml(group.bookId)}"
                 data-jump-ch="${group.chapterIndex}"
+                data-jump-para="${group.paragraphIndex || 0}"
               >
                 Open in book →
               </button>
@@ -488,7 +494,11 @@ export class ReviewController {
 
     listEl.querySelectorAll('[data-jump-book]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.onOpenBookChapter?.(btn.getAttribute('data-jump-book'), Number(btn.getAttribute('data-jump-ch')));
+        this.onOpenBookChapter?.(
+          btn.getAttribute('data-jump-book'),
+          Number(btn.getAttribute('data-jump-ch')),
+          Number(btn.getAttribute('data-jump-para') || 0)
+        );
       });
     });
 

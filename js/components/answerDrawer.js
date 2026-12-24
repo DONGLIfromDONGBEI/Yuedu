@@ -1,15 +1,13 @@
 /**
- * 跃读 (YueDu) — Bottom Answer Drawer
- * Supports:
- *  - Mode 1: Type mode (letter-by-letter for words, word-by-word for phrases)
- *  - Mode 2: Tile Scramble mode ("Typing without typing" — Duolingo-style letters/words)
- *  - Progressive Hint button on the right (1 unit per tap; partial hints allow green, full reveal marks yellow)
- *  - 3 Action Buttons: Left "I don't know" (yellow) | Mid "I already know" (counts as correct -> green) | Right "Check"
- *  - Post-submit "Continue" button that jumps straight to the next blank
+ * 跃读 (YueDu) — Sleek Single-Row Bottom Answer Drawer (v1.4)
+ * - Compact 💡 icon-only Hint button on the right (maximizes room for blank slots!)
+ * - Single-row auto-sizing letter slots so all blanks sit cleanly on one line
+ * - Crisp 1-word action buttons: Left "Forgot" (yellow) | Mid "Known" (green) | Right "Check"
+ * - Post-submit "Continue" button jumping smoothly to the next blank
  */
 
-import { getClozeStatus, getStatusLabel } from '../storage.js';
-import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js';
+import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.4';
+import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.4';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -43,10 +41,10 @@ export class AnswerDrawerController {
     this.hasNextBlank = false;
     this.unitInfo = null;
     this.scrambledBank = [];
-    this.placedTileIds = []; // array of tile ids placed in slots (length <= units.length)
-    this.hintCount = 0; // number of locked prefix units revealed via Hint
+    this.placedTileIds = [];
+    this.hintCount = 0;
     this.typedValue = '';
-    this.submission = null; // null | { result: 'correct'|'wrong', status: 'yellow'|'green1'|'green2', message: string }
+    this.submission = null;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onViewportResize = this._syncKeyboardOffset.bind(this);
@@ -102,7 +100,6 @@ export class AnswerDrawerController {
 
   _handleKeyDown(e) {
     if (!this.cloze) return;
-    // Ignore if lookup modal is open on top
     if (document.querySelector('#yuedu-lookup-backdrop')) return;
 
     if (e.key === 'Escape') {
@@ -125,7 +122,6 @@ export class AnswerDrawerController {
     if (this.mode === nextMode) return;
     this.mode = nextMode;
     this.onModeChange?.(nextMode);
-    // Sync any hinted prefix cleanly when switching modes
     this._syncPrefixToCurrentMode();
     this.render();
     if (this.mode === 'type' && !this.submission) {
@@ -144,7 +140,6 @@ export class AnswerDrawerController {
     if (this.hintCount > 0) {
       const prefixUnits = units.slice(0, this.hintCount);
       this.typedValue = isPhrase ? prefixUnits.join(' ') + (this.hintCount < units.length ? ' ' : '') : prefixUnits.join('');
-      // Rebuild placedTileIds to match locked prefix
       this.placedTileIds = [];
       for (let i = 0; i < this.hintCount; i++) {
         const targetVal = units[i].toLowerCase();
@@ -161,13 +156,11 @@ export class AnswerDrawerController {
     const { isPhrase, units } = this.unitInfo;
     this.hintCount = Math.min(units.length, this.hintCount + 1);
 
-    // Fill the next letter/word in both modes so switching modes stays consistent
     const prefixUnits = units.slice(0, this.hintCount);
     this.typedValue = isPhrase
       ? prefixUnits.join(' ') + (this.hintCount < units.length ? ' ' : '')
       : prefixUnits.join('');
 
-    // Place the exact prefix tiles in order (preserving any non-conflicting user tiles after)
     const nextPlaced = [];
     for (let i = 0; i < this.hintCount; i++) {
       const targetVal = units[i].toLowerCase();
@@ -178,9 +171,8 @@ export class AnswerDrawerController {
     }
     this.placedTileIds = nextPlaced;
 
-    // Rule: Revealing the FULL answer via Hint automatically marks it wrong (yellow)
     if (this.hintCount >= units.length) {
-      this._finalize('wrong', 'full_hint', `Full answer revealed: “${this.cloze.text}” — marked yellow to practice again.`);
+      this._finalize('wrong', 'full_hint', `Answer: “${this.cloze.text}” — marked yellow to practice again.`);
       return;
     }
 
@@ -210,7 +202,6 @@ export class AnswerDrawerController {
     if (this.submission || !this.cloze) return;
     const rawUser = this._getCurrentUserAnswer();
     if (!rawUser.trim()) {
-      // Gently prompt input if empty
       const input = this.mountEl.querySelector('#drawer-type-input');
       if (input) input.focus();
       return;
@@ -223,17 +214,17 @@ export class AnswerDrawerController {
       const nextCount = (this.cloze.correctCount || 0) + 1;
       const tierMsg =
         nextCount >= 3
-          ? `Nice! Mastered (${nextCount}× correct · Deep Green)`
-          : `Correct! (${nextCount}× recalled · Light Green)`;
+          ? `Nice! Mastered (${nextCount}× · Deep Green)`
+          : `Correct! (${nextCount}× · Light Green)`;
       this._finalize('correct', this.mode, tierMsg);
     } else {
-      this._finalize('wrong', this.mode, `Answer: “${this.cloze.text}” — saved in yellow for your next reread.`);
+      this._finalize('wrong', this.mode, `Answer: “${this.cloze.text}” — saved in yellow.`);
     }
   }
 
   _handleDontKnow() {
     if (this.submission || !this.cloze) return;
-    this._finalize('wrong', 'dont_know', `Answer: “${this.cloze.text}” — marked yellow so you’ll see it again.`);
+    this._finalize('wrong', 'dont_know', `Answer: “${this.cloze.text}” — marked yellow.`);
   }
 
   _handleAlreadyKnow() {
@@ -241,8 +232,8 @@ export class AnswerDrawerController {
     const nextCount = (this.cloze.correctCount || 0) + 1;
     const tierMsg =
       nextCount >= 3
-        ? `Marked known — Mastered (${nextCount}× · Deep Green)`
-        : `Marked known — Recalled (${nextCount}× · Light Green)`;
+        ? `Known — Mastered (${nextCount}× · Deep Green)`
+        : `Known — Recalled (${nextCount}× · Light Green)`;
     this._finalize('correct', 'already_know', tierMsg);
   }
 
@@ -268,7 +259,6 @@ export class AnswerDrawerController {
 
   _handleSlotRemove(slotIndex) {
     if (this.submission) return;
-    // Don't allow removing locked hinted prefix slots
     if (slotIndex < this.hintCount) return;
     this.placedTileIds.splice(slotIndex, 1);
     this.render();
@@ -286,6 +276,7 @@ export class AnswerDrawerController {
     const tileMap = new Map(this.scrambledBank.map((t) => [t.id, t.value]));
     const unitNoun = isPhrase ? 'word' : 'letter';
     const remainingHints = Math.max(0, units.length - this.hintCount);
+    const denseSlotsClass = !isPhrase && units.length >= 10 ? 'is-dense' : '';
 
     const feedbackHtml = this.submission
       ? `
@@ -304,6 +295,17 @@ export class AnswerDrawerController {
       `
       : '';
 
+    const hintBtnHtml = `
+      <button
+        type="button"
+        class="hint-btn-compact"
+        id="drawer-hint-btn"
+        title="Hint: reveal next ${unitNoun} (${remainingHints} left)"
+        aria-label="Hint (${remainingHints} left)"
+        ${this.submission || remainingHints === 0 ? 'disabled' : ''}
+      >💡</button>
+    `;
+
     const inputAreaHtml =
       this.mode === 'type'
         ? `
@@ -314,7 +316,7 @@ export class AnswerDrawerController {
                 id="drawer-type-input"
                 class="answer-text-input"
                 value="${escapeHtml(this.submission ? this.cloze.text : this.typedValue)}"
-                placeholder="${isPhrase ? `Type the ${units.length}-word phrase…` : `Type the ${units.length}-letter word…`}"
+                placeholder="${isPhrase ? `Type ${units.length}-word phrase…` : `Type ${units.length}-letter word…`}"
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
@@ -322,20 +324,12 @@ export class AnswerDrawerController {
                 ${this.submission ? 'disabled' : ''}
               />
             </div>
-            <button
-              type="button"
-              class="hint-btn"
-              id="drawer-hint-btn"
-              title="Reveal next ${unitNoun} (${remainingHints} left)"
-              ${this.submission || remainingHints === 0 ? 'disabled' : ''}
-            >
-              <span>💡 Hint</span>
-            </button>
+            ${hintBtnHtml}
           </div>
         `
         : `
           <div class="drawer-input-row">
-            <div class="tile-slots-box" id="tile-slots-box" aria-label="Answer slots">
+            <div class="tile-slots-box ${isPhrase ? 'is-phrase' : 'is-word'} ${denseSlotsClass}" id="tile-slots-box" aria-label="Answer slots">
               ${units
                 .map((_, idx) => {
                   const placedId = this.placedTileIds[idx];
@@ -358,15 +352,7 @@ export class AnswerDrawerController {
                 })
                 .join('')}
             </div>
-            <button
-              type="button"
-              class="hint-btn"
-              id="drawer-hint-btn"
-              title="Place next ${unitNoun} (${remainingHints} left)"
-              ${this.submission || remainingHints === 0 ? 'disabled' : ''}
-            >
-              <span>💡 Hint</span>
-            </button>
+            ${hintBtnHtml}
           </div>
           ${
             !this.submission
@@ -394,17 +380,17 @@ export class AnswerDrawerController {
     const bottomButtonsHtml = this.submission
       ? `
         <button type="button" class="drawer-continue-btn" id="drawer-continue-btn">
-          <span>${this.hasNextBlank ? 'Continue to Next Blank' : 'Finish & Continue Reading'}</span>
+          <span>${this.hasNextBlank ? 'Continue' : 'Finish'}</span>
           <span>→</span>
         </button>
       `
       : `
         <div class="drawer-actions-3">
           <button type="button" class="drawer-btn dont-know" id="drawer-dont-know">
-            I don't know
+            Forgot
           </button>
           <button type="button" class="drawer-btn already-know" id="drawer-already-know">
-            I already know
+            Known
           </button>
           <button type="button" class="drawer-btn check" id="drawer-check">
             Check
@@ -418,20 +404,20 @@ export class AnswerDrawerController {
           <div class="drawer-top-row">
             <div class="mode-switch" role="tablist" aria-label="Answer input mode">
               <button type="button" class="mode-tab ${this.mode === 'tiles' ? 'active' : ''}" data-mode="tiles">
-                Tile Scramble
+                Tiles
               </button>
               <button type="button" class="mode-tab ${this.mode === 'type' ? 'active' : ''}" data-mode="type">
-                Type Answer
+                Type
               </button>
             </div>
 
             <div class="drawer-meta-right">
               <span class="drawer-status-chip ${status}">${escapeHtml(statusLabel)}</span>
-              <button type="button" class="drawer-small-action" id="drawer-lookup-btn" title="Look up plain English meaning">
+              <button type="button" class="drawer-small-action" id="drawer-lookup-btn" title="Look up">
                 Look up
               </button>
               <button type="button" class="drawer-small-action danger" id="drawer-remove-btn" title="Remove this blank">
-                Un-blank
+                Remove
               </button>
               <button type="button" class="drawer-small-action" id="drawer-close-btn" aria-label="Close drawer">
                 ✕
@@ -446,7 +432,6 @@ export class AnswerDrawerController {
       </div>
     `;
 
-    // Bind events
     this.mountEl.querySelectorAll('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => this._setMode(btn.getAttribute('data-mode')));
     });

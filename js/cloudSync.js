@@ -11,7 +11,7 @@ import {
   getAllClozes,
   saveBook as saveLocalBook,
   saveCloze as saveLocalCloze,
-} from './storage.js';
+} from './storage.js?v=1.4';
 
 export const SUPABASE_URL = 'https://mgoxipwnkqktajpifzaz.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Z03d1PlX7K5Cj61ZSgGZIg_yj0MYK2l';
@@ -99,6 +99,8 @@ function bookToRow(book, userId, deletedAt = null) {
     is_sample: Boolean(book.isSample),
     chapters: Array.isArray(book.chapters) ? book.chapters : [],
     last_chapter_index: Number(book.lastChapterIndex || 0),
+    last_para_index: Number(book.lastParaIndex || 0),
+    bookmarks: Array.isArray(book.bookmarks) ? book.bookmarks : [],
     created_at: Number(book.createdAt || Date.now()),
     last_opened_at: Number(book.lastOpenedAt || book.createdAt || Date.now()),
     deleted_at: deletedAt,
@@ -116,6 +118,8 @@ function rowToBook(row) {
     isSample: Boolean(row.is_sample),
     chapters: Array.isArray(row.chapters) ? row.chapters : [],
     lastChapterIndex: Number(row.last_chapter_index || 0),
+    lastParaIndex: Number(row.last_para_index || 0),
+    bookmarks: Array.isArray(row.bookmarks) ? row.bookmarks : [],
     createdAt: Number(row.created_at || Date.now()),
     lastOpenedAt: Number(row.last_opened_at || row.created_at || Date.now()),
   };
@@ -252,14 +256,18 @@ export async function syncAllWithCloud() {
         localBookMap.set(id, remoteBook);
         pulledBooks++;
       } else {
-        // Keep the freshest reading position & lastOpenedAt
+        // Keep the freshest reading position, paragraph index & bookmarks
         const localNewer = (localBook.lastOpenedAt || 0) > (remoteBook.lastOpenedAt || 0);
         const merged = localNewer
           ? { ...remoteBook, ...localBook }
           : { ...localBook, ...remoteBook };
         await saveLocalBook(merged);
         localBookMap.set(id, merged);
-        if (localNewer && localBook.lastChapterIndex !== remoteBook.lastChapterIndex) {
+        const progressChanged =
+          localBook.lastChapterIndex !== remoteBook.lastChapterIndex ||
+          (localBook.lastParaIndex || 0) !== (remoteBook.lastParaIndex || 0) ||
+          JSON.stringify(localBook.bookmarks || []) !== JSON.stringify(remoteBook.bookmarks || []);
+        if (localNewer && progressChanged) {
           booksToPush.push(bookToRow(merged, userId, null));
         }
       }
@@ -369,6 +377,8 @@ export async function updateBookProgressInCloud(book) {
     .from('yuedu_books')
     .update({
       last_chapter_index: Number(book.lastChapterIndex || 0),
+      last_para_index: Number(book.lastParaIndex || 0),
+      bookmarks: Array.isArray(book.bookmarks) ? book.bookmarks : [],
       last_opened_at: Number(book.lastOpenedAt || Date.now()),
     })
     .eq('user_id', user.id)

@@ -1,23 +1,22 @@
 /**
- * 跃读 (YueDu) — Ultra-Fast Mobile-First Book Reader (v1.3)
- * Built for full-length novels (400+ paragraphs/chapter) on iPhone Safari:
- *  - Automatic in-chapter pagination (20 paragraphs per page -> max ~1,000 words in DOM!)
- *  - Single delegated listeners on #book-prose (zero per-word listeners)
- *  - Direct touch tap (touchend) + 250ms long-press (zero iOS Safari click lag)
- *  - Zero-rebuild selection highlight (< 0.5ms) & single-paragraph Cloze updates (< 2ms)
+ * 跃读 (YueDu) — Apple Books / Kindle-Style Mobile Reader (v1.4)
+ * Features:
+ *  - True Long-Press (~320ms) + Hold-and-Slide phrase selection on iPhone (zero accidental scroll taps!)
+ *  - Character-budget pagination (~1,150 chars/page on iPhone, ~2,100 on desktop) for frequent, rewarding page turns
+ *  - Auto-saved exact paragraph location synced across iPhone & iMac
+ *  - Manual Bookmarks (🔖 toggle + Bookmarks jump drawer) synced across devices
+ *  - Single-paragraph surgical updates (< 2ms) & delegated listeners
  */
 
-import { getClozeStatus } from '../storage.js?v=1.3';
+import { generateId, getClozeStatus } from '../storage.js?v=1.4';
 import {
   buildParagraphSegments,
   extractSentenceContext,
   hasClozeOverlap,
   tokenizeSegment,
   trimSelectionOffsets,
-} from '../textEngine.js?v=1.3';
-import { AnswerDrawerController } from './answerDrawer.js?v=1.3';
-
-const PARAS_PER_PAGE = 20;
+} from '../textEngine.js?v=1.4';
+import { AnswerDrawerController } from './answerDrawer.js?v=1.4';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -27,6 +26,33 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * Compute Kindle/Apple-Books-sized pages for a chapter based on character budget.
+ * Mobile: ~1,150 chars (~190-220 words, ~1-1.4 iPhone screens).
+ * Desktop: ~2,100 chars.
+ * Returns array of { startPara, endPara } ranges.
+ */
+function buildChapterPages(paragraphs, charBudget) {
+  if (!paragraphs || paragraphs.length === 0) return [{ startPara: 0, endPara: 0 }];
+  const pages = [];
+  let start = 0;
+
+  while (start < paragraphs.length) {
+    let chars = 0;
+    let end = start;
+    while (end < paragraphs.length) {
+      const pLen = (paragraphs[end]?.length || 0) + 40; // account for paragraph spacing
+      if (end > start && chars + pLen > charBudget) break;
+      chars += pLen;
+      end++;
+    }
+    pages.push({ startPara: start, endPara: end });
+    start = end;
+  }
+
+  return pages;
+}
+
 export class ReaderController {
   constructor(
     container,
@@ -34,9 +60,11 @@ export class ReaderController {
       book,
       clozes,
       chapterIndex = 0,
+      initialParaIndex = 0,
       inputMode = 'tiles',
       onBack,
-      onChapterChange,
+      onProgressChange,
+      onBookmarksChange,
       onOpenReview,
       onCreateCloze,
       onRemoveCloze,
@@ -50,11 +78,11 @@ export class ReaderController {
     this.book = book;
     this.clozes = clozes;
     this.chapterIndex = Math.min(Math.max(0, chapterIndex), book.chapters.length - 1);
-    this.pageIndex = this._loadSavedPageIndex(this.chapterIndex);
     this.inputMode = inputMode;
 
     this.onBack = onBack;
-    this.onChapterChange = onChapterChange;
+    this.onProgressChange = onProgressChange;
+    this.onBookmarksChange = onBookmarksChange;
     this.onOpenReview = onOpenReview;
     this.onCreateCloze = onCreateCloze;
     this.onRemoveCloze = onRemoveCloze;
@@ -63,16 +91,21 @@ export class ReaderController {
     this.onModeChange = onModeChange;
     this.showToast = showToast;
 
+    this.pages = this._computePagesForChapter(this.chapterIndex);
+    this.pageIndex = this._findPageForPara(this.pages, initialParaIndex);
+
     this.sessionRevealedIds = new Set();
     this.activeClozeId = null;
     this.pendingSelection = null; // { paragraphIndex, start, end, text, rect }
     this._selectedWordEls = [];
 
+    // Long-press + Hold-and-Drag touch selection state
     this.longPressTimer = null;
     this._touchStartX = 0;
     this._touchStartY = 0;
-    this._touchMoved = false;
-    this._touchWordSpan = null;
+    this._touchMovedBeforeLock = false;
+    this._touchAnchorWord = null; // { paragraphIndex, start, end, rect }
+    this._isDragSelecting = false;
     this._touchHandledAt = 0;
 
     this.drawer = null;
@@ -80,40 +113,34 @@ export class ReaderController {
     this._onMouseUp = this._handleTextDragSelection.bind(this);
   }
 
-  _pageStorageKey(chIdx) {
-    return `yuedu_page_${this.book.id}_${chIdx}`;
+  _getCharBudget() {
+    return window.innerWidth <= 768 ? 1150 : 2100;
   }
 
-  _loadSavedPageIndex(chIdx) {
-    try {
-      const saved = Number(localStorage.getItem(this._pageStorageKey(chIdx)) || 0);
-      const total = this._getTotalPages(chIdx);
-      return Number.isFinite(saved) ? Math.min(Math.max(0, saved), total - 1) : 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  _savePageIndex(chIdx, pIdx) {
-    try {
-      localStorage.setItem(this._pageStorageKey(chIdx), String(pIdx));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-
-  _getTotalPages(chIdx = this.chapterIndex) {
+  _computePagesForChapter(chIdx) {
     const ch = this.book.chapters[chIdx];
-    const count = ch?.paragraphs?.length || 1;
-    return Math.max(1, Math.ceil(count / PARAS_PER_PAGE));
+    return buildChapterPages(ch?.paragraphs || [], this._getCharBudget());
   }
 
-  _getPageParaRange() {
-    const ch = this.book.chapters[this.chapterIndex];
-    const totalParas = ch?.paragraphs?.length || 0;
-    const startPara = this.pageIndex * PARAS_PER_PAGE;
-    const endPara = Math.min(totalParas, startPara + PARAS_PER_PAGE);
-    return { startPara, endPara, totalParas };
+  _findPageForPara(pages, paraIdx) {
+    const p = Math.max(0, Number(paraIdx || 0));
+    const found = pages.findIndex((pg) => p >= pg.startPara && p < pg.endPara);
+    return found === -1 ? 0 : found;
+  }
+
+  _getCurrentPageRange() {
+    return this.pages[this.pageIndex] || { startPara: 0, endPara: 0 };
+  }
+
+  _getBookmarks() {
+    return Array.isArray(this.book.bookmarks) ? this.book.bookmarks : [];
+  }
+
+  _findBookmarkOnCurrentPage() {
+    const { startPara, endPara } = this._getCurrentPageRange();
+    return this._getBookmarks().find(
+      (bm) => bm.chapterIndex === this.chapterIndex && bm.paragraphIndex >= startPara && bm.paragraphIndex < endPara
+    );
   }
 
   mount() {
@@ -127,12 +154,11 @@ export class ReaderController {
     document.removeEventListener('mouseup', this._onMouseUp);
     clearTimeout(this.longPressTimer);
     this._clearPopover();
+    this._hideDragHud();
+    document.querySelector('#yuedu-bookmarks-backdrop')?.remove();
     this.drawer?.close();
   }
 
-  /**
-   * Update clozes surgically: only re-render visible paragraphs whose clozes actually changed!
-   */
   updateClozes(nextClozes) {
     const prevChapterClozes = this.getChapterClozes();
     this.clozes = nextClozes;
@@ -155,9 +181,7 @@ export class ReaderController {
       }
     }
     for (const [id, c] of prevById.entries()) {
-      if (!nextById.has(id)) {
-        changedParas.add(c.paragraphIndex);
-      }
+      if (!nextById.has(id)) changedParas.add(c.paragraphIndex);
     }
 
     for (const pIdx of changedParas) {
@@ -188,24 +212,29 @@ export class ReaderController {
 
     const chapter = this.book.chapters[this.chapterIndex];
     const chapterClozes = this.getChapterClozes();
-    const totalPages = this._getTotalPages();
+    this.pages = this._computePagesForChapter(this.chapterIndex);
+    const totalPages = this.pages.length;
     this.pageIndex = Math.min(Math.max(0, this.pageIndex), totalPages - 1);
 
     const hasPrev = this.pageIndex > 0 || this.chapterIndex > 0;
     const hasNext = this.pageIndex < totalPages - 1 || this.chapterIndex < this.book.chapters.length - 1;
-    const prevLabel = this.pageIndex > 0 ? '← Prev Page' : '← Prev Chapter';
-    const nextLabel = this.pageIndex < totalPages - 1 ? 'Next Page →' : 'Next Chapter →';
+    const prevLabel = this.pageIndex > 0 ? '← Prev' : '← Prev Ch';
+    const nextLabel = this.pageIndex < totalPages - 1 ? 'Next →' : 'Next Ch →';
+    const pct = totalPages > 1 ? Math.round(((this.pageIndex + 1) / totalPages) * 100) : 100;
+
+    const currentBookmark = this._findBookmarkOnCurrentPage();
+    const totalBookmarks = this._getBookmarks().length;
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches;
 
     this.container.innerHTML = `
       <div class="reader-toolbar">
         <div class="reader-toolbar-inner">
           <div class="reader-meta-left">
             <button type="button" class="icon-btn" id="reader-back-btn">← Shelf</button>
-            <span class="reader-book-title" title="${escapeHtml(this.book.title)}">${escapeHtml(this.book.title)}</span>
             ${
               this.book.chapters.length > 1
                 ? `
-                  <select class="chapter-select" id="reader-chapter-select" aria-label="Choose chapter">
+                  <select class="chapter-select" id="reader-chapter-select" aria-label="Choose chapter" style="max-width:170px;">
                     ${this.book.chapters
                       .map(
                         (ch, idx) =>
@@ -216,14 +245,14 @@ export class ReaderController {
                       .join('')}
                   </select>
                 `
-                : ''
+                : `<span class="reader-book-title" title="${escapeHtml(this.book.title)}">${escapeHtml(this.book.title)}</span>`
             }
             ${
               totalPages > 1
                 ? `
-                  <select class="chapter-select" id="reader-page-select" aria-label="Jump to page" style="max-width:128px;">
+                  <select class="chapter-select" id="reader-page-select" aria-label="Jump to page" style="max-width:118px;">
                     ${Array.from({ length: totalPages }, (_, idx) => {
-                      return `<option value="${idx}" ${idx === this.pageIndex ? 'selected' : ''}>Page ${idx + 1} / ${totalPages}</option>`;
+                      return `<option value="${idx}" ${idx === this.pageIndex ? 'selected' : ''}>P.${idx + 1}/${totalPages}</option>`;
                     }).join('')}
                   </select>
                 `
@@ -232,10 +261,24 @@ export class ReaderController {
           </div>
 
           <div class="reader-toolbar-actions">
-            <button type="button" class="icon-btn" id="reader-reread-btn" title="Turn all solved words back into blanks to reread & test again">
-              ↻ Reread (<span id="toolbar-cloze-count">${chapterClozes.length}</span>)
+            <button
+              type="button"
+              class="icon-btn bookmark-toggle-btn ${currentBookmark ? 'is-bookmarked' : ''}"
+              id="reader-bookmark-toggle"
+              title="${currentBookmark ? 'Remove bookmark on this page' : 'Bookmark this page'}"
+              aria-label="Toggle bookmark"
+            >
+              ${currentBookmark ? '🔖 Saved' : '🔖'}
             </button>
-            <button type="button" class="btn-green" id="reader-review-btn" style="padding:7px 14px;font-size:13px;">
+            ${
+              totalBookmarks > 0
+                ? `<button type="button" class="icon-btn" id="reader-bookmarks-list" title="View saved bookmarks">Marks (${totalBookmarks})</button>`
+                : ''
+            }
+            <button type="button" class="icon-btn" id="reader-reread-btn" title="Turn all solved words back into blanks to reread & test again">
+              ↻ (<span id="toolbar-cloze-count">${chapterClozes.length}</span>)
+            </button>
+            <button type="button" class="btn-green" id="reader-review-btn" style="padding:7px 12px;font-size:13px;">
               Review
             </button>
           </div>
@@ -245,18 +288,33 @@ export class ReaderController {
       <article class="reader-canvas">
         <div class="reader-tip-banner">
           <span>
-            <strong>Tip:</strong> Tap any word to <strong>Look up</strong> or <strong>Cloze</strong> — tap a nearby word to grab a phrase!
+            ${
+              isCoarsePointer
+                ? `<strong>Tip:</strong> <strong>Long-press</strong> any word (and slide to select a phrase) to <strong>Look up</strong> or <strong>Cloze</strong>. Scroll freely without accidental taps!`
+                : `<strong>Tip:</strong> Click or drag across any word/phrase to <strong>Look up</strong> or <strong>Cloze</strong>. Tap any blank to practice!`
+            }
           </span>
         </div>
 
-        <header class="chapter-heading-wrap">
-          <div class="chapter-kicker">
-            Chapter ${this.chapterIndex + 1} of ${this.book.chapters.length}${
-              totalPages > 1 ? ` · Page ${this.pageIndex + 1} of ${totalPages}` : ''
-            }
-          </div>
-          <h1 class="chapter-title">${escapeHtml(chapter.title)}</h1>
-        </header>
+        ${
+          this.pageIndex === 0
+            ? `
+              <header class="chapter-heading-wrap">
+                <div class="chapter-kicker">
+                  Chapter ${this.chapterIndex + 1} of ${this.book.chapters.length}${
+                    totalPages > 1 ? ` · Page 1 of ${totalPages}` : ''
+                  }
+                </div>
+                <h1 class="chapter-title">${escapeHtml(chapter.title)}</h1>
+              </header>
+            `
+            : `
+              <div class="running-page-header">
+                <span>${escapeHtml(chapter.title)}</span>
+                <span>Page ${this.pageIndex + 1} of ${totalPages} · ${pct}%</span>
+              </div>
+            `
+        }
 
         <div class="book-prose" id="book-prose"></div>
 
@@ -269,11 +327,9 @@ export class ReaderController {
           >
             ${prevLabel}
           </button>
-          ${
-            totalPages > 1
-              ? `<span style="font-size:13px;font-weight:700;color:var(--ink-muted);">Page ${this.pageIndex + 1} / ${totalPages}</span>`
-              : ''
-          }
+          <span class="page-progress-pill">
+            ${totalPages > 1 ? `Page ${this.pageIndex + 1} / ${totalPages} (${pct}%)` : `Ch ${this.chapterIndex + 1}/${this.book.chapters.length}`}
+          </span>
           <button
             type="button"
             class="btn-primary"
@@ -285,6 +341,7 @@ export class ReaderController {
         </footer>
       </article>
 
+      <div id="reader-drag-hud-root"></div>
       <div id="reader-popover-root"></div>
       <div id="reader-drawer-root"></div>
     `;
@@ -295,6 +352,8 @@ export class ReaderController {
       this.onOpenReview?.(this.book.id)
     );
     this.container.querySelector('#reader-reread-btn')?.addEventListener('click', () => this._handleRereadReset());
+    this.container.querySelector('#reader-bookmark-toggle')?.addEventListener('click', () => this._toggleBookmarkCurrentPage());
+    this.container.querySelector('#reader-bookmarks-list')?.addEventListener('click', () => this._openBookmarksModal());
 
     this.container.querySelector('#reader-chapter-select')?.addEventListener('change', (e) => {
       this._switchChapter(Number(e.target.value), 0);
@@ -309,7 +368,9 @@ export class ReaderController {
         this._switchPage(this.pageIndex - 1);
       } else if (this.chapterIndex > 0) {
         const prevCh = this.chapterIndex - 1;
-        this._switchChapter(prevCh, this._getTotalPages(prevCh) - 1);
+        const prevPages = this._computePagesForChapter(prevCh);
+        const lastStartPara = prevPages[prevPages.length - 1]?.startPara || 0;
+        this._switchChapter(prevCh, lastStartPara);
       }
     });
 
@@ -345,7 +406,7 @@ export class ReaderController {
         this.sessionRevealedIds.delete(clozeId);
         this.activeClozeId = null;
         if (target) this._renderSingleParagraph(target.paragraphIndex);
-        this.showToast?.('Blank removed — word restored to normal text.');
+        this.showToast?.('Blank removed.');
       },
       onClose: () => {
         const prevActiveId = this.activeClozeId;
@@ -358,34 +419,158 @@ export class ReaderController {
     this._bindDelegatedProseEvents();
   }
 
+  _persistCurrentLocation() {
+    const { startPara } = this._getCurrentPageRange();
+    this.book.lastChapterIndex = this.chapterIndex;
+    this.book.lastParaIndex = startPara;
+    this.onProgressChange?.(this.chapterIndex, startPara);
+  }
+
   _switchPage(nextPageIdx, { scrollToTop = true } = {}) {
-    const total = this._getTotalPages();
+    const total = this.pages.length;
     this.pageIndex = Math.min(Math.max(0, nextPageIdx), total - 1);
-    this._savePageIndex(this.chapterIndex, this.pageIndex);
     this._clearPopover();
     this.drawer?.close();
     this.activeClozeId = null;
+    this._persistCurrentLocation();
     this.render();
     if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  _switchChapter(nextIdx, startPage = 0) {
+  _switchChapter(nextIdx, targetParaIdx = 0) {
     this.chapterIndex = nextIdx;
-    this.pageIndex = startPage;
-    this._savePageIndex(nextIdx, startPage);
+    this.pages = this._computePagesForChapter(nextIdx);
+    this.pageIndex = this._findPageForPara(this.pages, targetParaIdx);
     this.sessionRevealedIds.clear();
     this.activeClozeId = null;
     this._clearPopover();
     this.drawer?.close();
-    this.onChapterChange?.(nextIdx);
+    this._persistCurrentLocation();
     this.render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ---------- Bookmarks (Manual + Synced) ---------- */
+
+  _toggleBookmarkCurrentPage() {
+    const existing = this._findBookmarkOnCurrentPage();
+    const bookmarks = [...this._getBookmarks()];
+
+    if (existing) {
+      const next = bookmarks.filter((b) => b.id !== existing.id);
+      this.book.bookmarks = next;
+      this.onBookmarksChange?.(next);
+      this.showToast?.('Bookmark removed.');
+      this.render();
+      return;
+    }
+
+    const { startPara } = this._getCurrentPageRange();
+    const chapter = this.book.chapters[this.chapterIndex];
+    const rawSnippet = chapter?.paragraphs?.[startPara] || chapter?.title || '';
+    const snippet = rawSnippet.length > 82 ? rawSnippet.slice(0, 80).trim() + '…' : rawSnippet;
+
+    const newBm = {
+      id: generateId('bm'),
+      chapterIndex: this.chapterIndex,
+      paragraphIndex: startPara,
+      chapterTitle: chapter?.title || `Chapter ${this.chapterIndex + 1}`,
+      snippet,
+      createdAt: Date.now(),
+    };
+
+    const next = [newBm, ...bookmarks];
+    this.book.bookmarks = next;
+    this.onBookmarksChange?.(next);
+    this.showToast?.('Page bookmarked! 🔖', 'green');
+    this.render();
+  }
+
+  _openBookmarksModal() {
+    document.querySelector('#yuedu-bookmarks-backdrop')?.remove();
+    const backdrop = document.createElement('div');
+    backdrop.id = 'yuedu-bookmarks-backdrop';
+    backdrop.className = 'sheet-backdrop';
+
+    const close = () => backdrop.remove();
+
+    const renderList = () => {
+      const list = this._getBookmarks();
+      backdrop.innerHTML = `
+        <div class="lookup-card" role="dialog" aria-modal="true" aria-label="Bookmarks">
+          <div class="lookup-header" style="margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-size:20px;font-weight:800;">🔖 Bookmarks</h3>
+              <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">
+                Tap any bookmark to jump straight back to that page.
+              </p>
+            </div>
+            <button class="lookup-close" id="bm-close-btn" aria-label="Close">✕</button>
+          </div>
+
+          <div class="bookmarks-list">
+            ${
+              list.length === 0
+                ? `<p style="text-align:center;color:var(--ink-muted);padding:20px 0;margin:0;">No bookmarks in this book yet.</p>`
+                : list
+                    .map((bm) => {
+                      const chPages = this._computePagesForChapter(bm.chapterIndex);
+                      const pgNum = this._findPageForPara(chPages, bm.paragraphIndex) + 1;
+                      return `
+                        <div class="bookmark-row">
+                          <button type="button" class="bookmark-jump-btn" data-bm-jump="${escapeHtml(bm.id)}">
+                            <div class="bookmark-row-title">${escapeHtml(bm.chapterTitle || `Chapter ${bm.chapterIndex + 1}`)} · Page ${pgNum}/${chPages.length}</div>
+                            <div class="bookmark-row-snippet">“${escapeHtml(bm.snippet || '')}”</div>
+                          </button>
+                          <button type="button" class="drawer-small-action danger" data-bm-del="${escapeHtml(bm.id)}" aria-label="Delete bookmark">✕</button>
+                        </div>
+                      `;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('#bm-close-btn')?.addEventListener('click', close);
+      backdrop.querySelectorAll('[data-bm-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bm = this._getBookmarks().find((x) => x.id === btn.getAttribute('data-bm-jump'));
+          close();
+          if (bm) {
+            if (bm.chapterIndex === this.chapterIndex) {
+              const targetPage = this._findPageForPara(this.pages, bm.paragraphIndex);
+              this._switchPage(targetPage);
+            } else {
+              this._switchChapter(bm.chapterIndex, bm.paragraphIndex);
+            }
+          }
+        });
+      });
+
+      backdrop.querySelectorAll('[data-bm-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-bm-del');
+          const next = this._getBookmarks().filter((x) => x.id !== id);
+          this.book.bookmarks = next;
+          this.onBookmarksChange?.(next);
+          renderList();
+          this.render();
+        });
+      });
+    };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) close();
+    });
+    document.body.appendChild(backdrop);
+    renderList();
   }
 
   _handleRereadReset() {
     const chClozes = this.getChapterClozes();
     if (chClozes.length === 0) {
-      this.showToast?.('Tap any word and hit Cloze first!', 'orange');
+      this.showToast?.('Long-press a word and tap Cloze first!', 'orange');
       return;
     }
     this.sessionRevealedIds.clear();
@@ -444,15 +629,12 @@ export class ReaderController {
       .join('');
   }
 
-  /**
-   * Renders ONLY the 20 paragraphs of the current page (~1,000 words max -> < 10ms on iPhone!).
-   */
   _renderCurrentPageParagraphs() {
     const proseEl = this.container.querySelector('#book-prose');
     if (!proseEl) return;
 
     const chapter = this.book.chapters[this.chapterIndex];
-    const { startPara, endPara } = this._getPageParaRange();
+    const { startPara, endPara } = this._getCurrentPageRange();
     const chapterClozes = this.getChapterClozes();
     const clozesByPara = new Map();
     for (const c of chapterClozes) {
@@ -472,9 +654,6 @@ export class ReaderController {
     proseEl.innerHTML = htmlParts.join('');
   }
 
-  /**
-   * Surgical single-paragraph update (< 1ms).
-   */
   _renderSingleParagraph(pIdx) {
     const proseEl = this.container.querySelector('#book-prose');
     if (!proseEl) return;
@@ -498,11 +677,28 @@ export class ReaderController {
     if (el) el.classList.toggle('is-active', active);
   }
 
+  _showDragHud(text) {
+    const root = this.container.querySelector('#reader-drag-hud-root');
+    if (!root) return;
+    root.innerHTML = `
+      <div class="drag-selection-hud" role="status">
+        <span class="drag-hud-dot"></span>
+        <span>Selecting: <strong>“${escapeHtml(text)}”</strong> · slide to expand, lift to confirm</span>
+      </div>
+    `;
+  }
+
+  _hideDragHud() {
+    const root = this.container.querySelector('#reader-drag-hud-root');
+    if (root) root.innerHTML = '';
+  }
+
   /**
-   * Delegated touch & click listeners on #book-prose:
-   * - On iPhone Safari, handles BOTH quick tap (touchend) AND long-press (250ms) directly
-   *   with zero synthetic-click delay!
-   * - On desktop, handles click & drag-select smoothly.
+   * Delegated touch & desktop listeners:
+   * - TOUCH (iPhone/iPad): NO single-tap selection (scrolling stays 100% accident-free!).
+   *   Long-press (~320ms) locks onto the word, then KEEP HOLDING & SLIDE your finger
+   *   across neighboring words to highlight a phrase in real time. Lift to show Look up | Cloze!
+   * - DESKTOP: Click a word OR drag-select a phrase seamlessly.
    */
   _bindDelegatedProseEvents() {
     const proseEl = this.container.querySelector('#book-prose');
@@ -520,8 +716,9 @@ export class ReaderController {
       'touchstart',
       (e) => {
         clearTimeout(this.longPressTimer);
-        this._touchMoved = false;
-        this._touchWordSpan = null;
+        this._touchMovedBeforeLock = false;
+        this._isDragSelecting = false;
+        this._touchAnchorWord = null;
 
         if (e.touches.length !== 1) return;
         if (e.target.closest('[data-cloze-id]')) return;
@@ -532,15 +729,40 @@ export class ReaderController {
         const touch = e.touches[0];
         this._touchStartX = touch.clientX;
         this._touchStartY = touch.clientY;
-        this._touchWordSpan = span;
+
+        const pIdx = Number(span.getAttribute('data-para'));
+        const start = Number(span.getAttribute('data-start'));
+        const end = Number(span.getAttribute('data-end'));
 
         this.longPressTimer = setTimeout(() => {
-          if (this._touchMoved || !this._touchWordSpan) return;
+          if (this._touchMovedBeforeLock) return;
+          this._isDragSelecting = true;
           this._touchHandledAt = Date.now();
-          const target = this._touchWordSpan;
-          this._touchWordSpan = null;
-          this._activateWordSpan(target);
-        }, 250);
+          this._touchAnchorWord = { paragraphIndex: pIdx, start, end };
+
+          // Close any open popover/drawer cleanly while dragging
+          const popRoot = this.container.querySelector('#reader-popover-root');
+          if (popRoot) popRoot.innerHTML = '';
+          if (this.activeClozeId) {
+            this.drawer?.close();
+            this.activeClozeId = null;
+          }
+
+          if (navigator.vibrate) {
+            try { navigator.vibrate(12); } catch {}
+          }
+
+          const paraText = this.book.chapters[this.chapterIndex].paragraphs[pIdx];
+          this.pendingSelection = {
+            paragraphIndex: pIdx,
+            start,
+            end,
+            text: paraText.slice(start, end),
+            rect: span.getBoundingClientRect(),
+          };
+          this._applySelectionHighlightDOM();
+          this._showDragHud(this.pendingSelection.text);
+        }, 320);
       },
       { passive: true }
     );
@@ -550,30 +772,79 @@ export class ReaderController {
       (e) => {
         if (e.touches.length !== 1) return;
         const touch = e.touches[0];
-        const dx = Math.abs(touch.clientX - this._touchStartX);
-        const dy = Math.abs(touch.clientY - this._touchStartY);
-        if (dx > 8 || dy > 8) {
-          this._touchMoved = true;
-          this._touchWordSpan = null;
-          clearTimeout(this.longPressTimer);
+
+        // If long-press has NOT engaged yet, normal scroll cancels long-press cleanly!
+        if (!this._isDragSelecting) {
+          const dx = Math.abs(touch.clientX - this._touchStartX);
+          const dy = Math.abs(touch.clientY - this._touchStartY);
+          if (dx > 8 || dy > 8) {
+            this._touchMovedBeforeLock = true;
+            clearTimeout(this.longPressTimer);
+          }
+          return;
         }
+
+        // Long-press IS active -> lock page scroll and live-extend phrase under finger!
+        e.preventDefault();
+        const hit = document.elementFromPoint(touch.clientX, touch.clientY);
+        const span = hit?.closest?.('.word-token');
+        if (!span || !this._touchAnchorWord) return;
+
+        const pIdx = Number(span.getAttribute('data-para'));
+        if (pIdx !== this._touchAnchorWord.paragraphIndex) return;
+
+        const curStart = Number(span.getAttribute('data-start'));
+        const curEnd = Number(span.getAttribute('data-end'));
+        const nextStart = Math.min(this._touchAnchorWord.start, curStart);
+        const nextEnd = Math.max(this._touchAnchorWord.end, curEnd);
+
+        if (nextEnd - nextStart > 120) return;
+
+        const paraClozes = this.getParagraphClozes(pIdx);
+        if (hasClozeOverlap(paraClozes, nextStart, nextEnd)) return;
+
+        if (
+          this.pendingSelection &&
+          this.pendingSelection.start === nextStart &&
+          this.pendingSelection.end === nextEnd
+        ) {
+          return;
+        }
+
+        const paraText = this.book.chapters[this.chapterIndex].paragraphs[pIdx];
+        const text = paraText.slice(nextStart, nextEnd);
+        this.pendingSelection = {
+          paragraphIndex: pIdx,
+          start: nextStart,
+          end: nextEnd,
+          text,
+          rect: span.getBoundingClientRect(),
+        };
+        this._applySelectionHighlightDOM();
+        this._showDragHud(text);
       },
-      { passive: true }
+      { passive: false }
     );
 
     proseEl.addEventListener(
       'touchend',
       (e) => {
         clearTimeout(this.longPressTimer);
-        if (!this._touchMoved && this._touchWordSpan) {
-          // Quick tap on a word -> respond INSTANTLY on touchend without waiting for Safari click!
+        if (this._isDragSelecting) {
           e.preventDefault();
+          this._isDragSelecting = false;
+          this._touchAnchorWord = null;
           this._touchHandledAt = Date.now();
-          const target = this._touchWordSpan;
-          this._touchWordSpan = null;
-          this._activateWordSpan(target);
+          this._hideDragHud();
+
+          if (this.pendingSelection) {
+            // Re-anchor popover neatly over the first highlighted span of the phrase
+            const anchorRect = this._selectedWordEls[0]?.getBoundingClientRect() || this.pendingSelection.rect;
+            this.pendingSelection.rect = anchorRect;
+            this._renderPopover();
+          }
         }
-        this._touchWordSpan = null;
+        // Quick tap on a word on touch devices intentionally does NOTHING -> zero scroll accidents!
       },
       { passive: false }
     );
@@ -582,13 +853,15 @@ export class ReaderController {
       'touchcancel',
       () => {
         clearTimeout(this.longPressTimer);
-        this._touchWordSpan = null;
+        this._isDragSelecting = false;
+        this._touchAnchorWord = null;
+        this._hideDragHud();
       },
       { passive: true }
     );
 
     proseEl.addEventListener('click', (e) => {
-      // 1. Cloze pill click
+      // 1. Cloze pill click (works identically on both touch & desktop!)
       const pill = e.target.closest('[data-cloze-id]');
       if (pill) {
         e.stopPropagation();
@@ -597,57 +870,27 @@ export class ReaderController {
         return;
       }
 
-      // Skip synthetic click already handled immediately by touchstart/touchend
-      if (Date.now() - this._touchHandledAt < 500) {
-        e.stopPropagation();
+      // 2. On touch devices, ignore quick word clicks (long-press + drag handles selection cleanly!)
+      if (isCoarsePointer || Date.now() - this._touchHandledAt < 500) {
+        if (this.pendingSelection) {
+          this._clearPopover();
+        }
         return;
       }
 
-      // Desktop drag-select handled by mouseup
-      if (!isCoarsePointer) {
-        const sel = window.getSelection();
-        if (sel && sel.toString().trim().length > 0) return;
-      }
+      // 3. Desktop mouse click on word (if not a drag selection)
+      const sel = window.getSelection();
+      if (sel && sel.toString().trim().length > 0) return;
 
       const span = e.target.closest('.word-token');
       if (!span) return;
 
       e.stopPropagation();
-      this._activateWordSpan(span);
+      const pIdx = Number(span.getAttribute('data-para'));
+      const start = Number(span.getAttribute('data-start'));
+      const end = Number(span.getAttribute('data-end'));
+      this._setPendingSelection(pIdx, start, end, span.getBoundingClientRect());
     });
-  }
-
-  _activateWordSpan(span) {
-    const pIdx = Number(span.getAttribute('data-para'));
-    const start = Number(span.getAttribute('data-start'));
-    const end = Number(span.getAttribute('data-end'));
-    this._handleWordTap(pIdx, start, end, span.getBoundingClientRect());
-  }
-
-  _handleWordTap(pIdx, start, end, rect) {
-    if (this.pendingSelection && this.pendingSelection.paragraphIndex === pIdx) {
-      const cur = this.pendingSelection;
-      const isSameExact = start === cur.start && end === cur.end;
-      if (isSameExact) {
-        this._clearPopover();
-        return;
-      }
-
-      const nextStart = Math.min(cur.start, start);
-      const nextEnd = Math.max(cur.end, end);
-      const spanLen = nextEnd - nextStart;
-      const isOutsideCurrent = start < cur.start || end > cur.end;
-
-      if (isOutsideCurrent && spanLen <= 75) {
-        const paraClozes = this.getParagraphClozes(pIdx);
-        if (!hasClozeOverlap(paraClozes, nextStart, nextEnd)) {
-          this._setPendingSelection(pIdx, nextStart, nextEnd, rect);
-          return;
-        }
-      }
-    }
-
-    this._setPendingSelection(pIdx, start, end, rect);
   }
 
   _handleTextDragSelection() {
@@ -780,7 +1023,7 @@ export class ReaderController {
     const { text, rect } = this.pendingSelection;
     const centerX = Math.min(window.innerWidth - 150, Math.max(150, rect.left + rect.width / 2));
     const showBelow = rect.top < 150;
-    const topY = showBelow ? rect.bottom + 4 : rect.top - 10;
+    const topY = showBelow ? rect.bottom + 8 : rect.top - 10;
 
     root.innerHTML = `
       <div
@@ -791,9 +1034,9 @@ export class ReaderController {
       >
         <div class="popover-preview-row">
           <span class="popover-phrase">“${escapeHtml(text)}”</span>
-          <div class="popover-extend-group" title="Expand to a phrase">
-            <button type="button" class="popover-extend-btn" id="pop-ext-left">← +word</button>
-            <button type="button" class="popover-extend-btn" id="pop-ext-right">+word →</button>
+          <div class="popover-extend-group" title="Adjust selection by one word">
+            <button type="button" class="popover-extend-btn" id="pop-ext-left">←</button>
+            <button type="button" class="popover-extend-btn" id="pop-ext-right">→</button>
           </div>
         </div>
         <div class="popover-actions">
@@ -804,7 +1047,6 @@ export class ReaderController {
             <span>✦ Cloze</span>
           </button>
         </div>
-        <span class="popover-hint-mobile">Tip: tap another word nearby to grab a phrase</span>
       </div>
     `;
 
@@ -853,7 +1095,7 @@ export class ReaderController {
 
     this.sessionRevealedIds.delete(created.id);
     this._renderSingleParagraph(created.paragraphIndex);
-    this.showToast?.(`Blanked out “${created.text}” — tap it anytime to practice!`, 'orange');
+    this.showToast?.(`Blanked out “${created.text}”`, 'orange');
   }
 
   _openClozeBlank(clozeId) {
@@ -863,11 +1105,10 @@ export class ReaderController {
 
     const cloze = chClozes[idx];
 
-    // If this blank lives on a different page of the chapter, jump straight to that page!
-    const targetPage = Math.floor(cloze.paragraphIndex / PARAS_PER_PAGE);
+    const targetPage = this._findPageForPara(this.pages, cloze.paragraphIndex);
     if (targetPage !== this.pageIndex) {
       this.pageIndex = targetPage;
-      this._savePageIndex(this.chapterIndex, targetPage);
+      this._persistCurrentLocation();
       this.render();
     }
 
