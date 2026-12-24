@@ -66,6 +66,7 @@ export async function getSettings() {
   return {
     inputMode: saved.inputMode || 'tiles', // 'type' | 'tiles'
     geminiApiKey: saved.geminiApiKey || '',
+    soundEnabled: saved.soundEnabled !== false, // default true
   };
 }
 

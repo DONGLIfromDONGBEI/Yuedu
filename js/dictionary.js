@@ -8,7 +8,7 @@
  *     heuristic syllabifier so lookups always work even offline!
  */
 
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './cloudSync.js?v=1.5';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './cloudSync.js?v=1.6';
 
 const EDGE_LOOKUP_URL = `${SUPABASE_URL}/functions/v1/lookup-word`;
 

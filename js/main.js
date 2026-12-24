@@ -15,7 +15,7 @@ import {
   saveCloze,
   saveSettings,
   setMeta,
-} from './storage.js?v=1.5';
+} from './storage.js?v=1.6';
 import {
   getCurrentUser,
   pushBookToCloud,
@@ -28,19 +28,20 @@ import {
   subscribeAuthChanges,
   syncAllWithCloud,
   updateBookProgressInCloud,
-} from './cloudSync.js?v=1.5';
-import { SAMPLE_BOOKS, buildStarterClozes } from './sampleBooks.js?v=1.5';
-import { parseUploadedBook } from './epubParser.js?v=1.5';
-import { renderLibraryView } from './components/libraryView.js?v=1.5';
-import { ReaderController } from './components/readerView.js?v=1.5';
-import { ReviewController } from './components/reviewView.js?v=1.5';
-import { openLookupSheet } from './components/lookupSheet.js?v=1.5';
+} from './cloudSync.js?v=1.6';
+import { SAMPLE_BOOKS, buildStarterClozes } from './sampleBooks.js?v=1.6';
+import { parseUploadedBook } from './epubParser.js?v=1.6';
+import { renderLibraryView } from './components/libraryView.js?v=1.6';
+import { ReaderController } from './components/readerView.js?v=1.6';
+import { ReviewController } from './components/reviewView.js?v=1.6';
+import { openLookupSheet } from './components/lookupSheet.js?v=1.6';
+import { setSoundEnabled } from './soundEffects.js?v=1.6';
 
 const state = {
   view: 'library', // 'library' | 'reader' | 'review'
   books: [],
   clozes: [],
-  settings: { inputMode: 'tiles', geminiApiKey: '' },
+  settings: { inputMode: 'tiles', geminiApiKey: '', soundEnabled: true },
   activeBookId: null,
   activeChapterIndex: 0,
   activeParaIndex: 0,
@@ -93,6 +94,7 @@ async function refreshData() {
   state.books = await getAllBooks();
   state.clozes = await getAllClozes();
   state.settings = await getSettings();
+  setSoundEnabled(state.settings.soundEnabled);
 }
 
 function updateSyncPillUI() {
@@ -396,10 +398,21 @@ function openSettingsModal() {
     <div class="modal-card" role="dialog" aria-modal="true" aria-label="Settings">
       <div class="lookup-header" style="margin-bottom:16px;">
         <div>
-          <h3 style="margin:0;font-size:20px;font-weight:800;">跃读 Settings <span style="font-size:12px;font-weight:700;color:var(--orange-600);">v1.5</span></h3>
+          <h3 style="margin:0;font-size:20px;font-weight:800;">跃读 Settings <span style="font-size:12px;font-weight:700;color:var(--orange-600);">v1.6</span></h3>
           <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">Local IndexedDB storage + optional Supabase cloud sync.</p>
         </div>
         <button class="lookup-close" id="settings-close-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--bg-canvas);border:1px solid var(--border-soft);margin-bottom:16px;">
+        <div>
+          <div style="font-size:14px;font-weight:700;color:var(--ink-primary);">🔊 Sound Effects</div>
+          <div style="font-size:12px;color:var(--ink-muted);">Soft tile clicks, correct chimes, and gentle miss feedback</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="sound-enabled-toggle" ${state.settings.soundEnabled ? 'checked' : ''} />
+          <span class="toggle-slider"></span>
+        </label>
       </div>
 
       <div style="margin-bottom:18px;">
@@ -433,9 +446,11 @@ function openSettingsModal() {
   backdrop.querySelector('#settings-cancel-btn')?.addEventListener('click', close);
   backdrop.querySelector('#settings-save-btn')?.addEventListener('click', async () => {
     const key = backdrop.querySelector('#gemini-key-input')?.value.trim() || '';
-    state.settings = await saveSettings({ geminiApiKey: key });
+    const soundEnabled = Boolean(backdrop.querySelector('#sound-enabled-toggle')?.checked);
+    state.settings = await saveSettings({ geminiApiKey: key, soundEnabled });
+    setSoundEnabled(soundEnabled);
     close();
-    showToast(key ? 'AI contextual lookup enabled!' : 'Settings saved.', 'green');
+    showToast('Settings saved.', 'green');
   });
 }
 
@@ -450,7 +465,7 @@ function renderTopbar(appEl) {
       <button type="button" class="brand" id="nav-brand-home" aria-label="Go to Library">
         <div class="brand-mark">跃</div>
         <div class="brand-text">
-          <span class="brand-name">跃读 <span style="font-weight:600;color:var(--orange-600);font-size:14px;">YueDu</span></span>
+          <span class="brand-name">跃读 <span class="brand-en">YueDu</span></span>
           <span class="brand-sub">Leap Into English</span>
         </div>
       </button>
@@ -676,6 +691,10 @@ function renderApp() {
       onModeChange: async (mode) => {
         state.settings = await saveSettings({ inputMode: mode });
       },
+      onToggleSound: async (nextVal) => {
+        state.settings = await saveSettings({ soundEnabled: nextVal });
+        setSoundEnabled(nextVal);
+      },
       showToast,
     });
     state.activeController = reader;
@@ -697,6 +716,10 @@ function renderApp() {
       onLookup: handleLookup,
       onModeChange: async (mode) => {
         state.settings = await saveSettings({ inputMode: mode });
+      },
+      onToggleSound: async (nextVal) => {
+        state.settings = await saveSettings({ soundEnabled: nextVal });
+        setSoundEnabled(nextVal);
       },
       showToast,
     });

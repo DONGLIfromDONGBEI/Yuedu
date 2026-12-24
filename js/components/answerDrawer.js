@@ -1,13 +1,19 @@
 /**
- * 跃读 (YueDu) — Sleek Single-Row Bottom Answer Drawer (v1.4)
- * - Compact 💡 icon-only Hint button on the right (maximizes room for blank slots!)
- * - Single-row auto-sizing letter slots so all blanks sit cleanly on one line
- * - Crisp 1-word action buttons: Left "Forgot" (yellow) | Mid "Known" (green) | Right "Check"
- * - Post-submit "Continue" button jumping smoothly to the next blank
+ * 跃读 (YueDu) — Ultra-Clean Single-Strip Answer Drawer (v1.6)
+ * - Collapsed 1-row quiet utility strip: subtle status dot left; ⌨️/🧩 mode toggle & ••• menu right
+ * - Supports both floating mode (in Reader) and docked mode (in Focus Drill, zero overlap!)
+ * - Centered compact 💡 Hint button + single-row blank slots + Forgot / Known / Check
+ * - Integrated tactile Web Audio sound effects
  */
 
-import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.5';
-import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.5';
+import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.6';
+import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.6';
+import {
+  playCorrectSound,
+  playHintSound,
+  playTileTap,
+  playWrongSound,
+} from '../soundEffects.js?v=1.6';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -21,6 +27,7 @@ export class AnswerDrawerController {
   constructor({
     mountEl,
     initialMode = 'tiles',
+    docked = false,
     onModeChange,
     onSubmitAttempt,
     onContinue,
@@ -30,6 +37,7 @@ export class AnswerDrawerController {
   }) {
     this.mountEl = mountEl;
     this.mode = initialMode; // 'type' | 'tiles'
+    this.docked = docked; // true in Focus Drill (sits cleanly below sentence, never overlaps!)
     this.onModeChange = onModeChange;
     this.onSubmitAttempt = onSubmitAttempt;
     this.onContinue = onContinue;
@@ -45,6 +53,7 @@ export class AnswerDrawerController {
     this.hintCount = 0;
     this.typedValue = '';
     this.submission = null;
+    this.menuOpen = false;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onViewportResize = this._syncKeyboardOffset.bind(this);
@@ -59,10 +68,11 @@ export class AnswerDrawerController {
     this.hintCount = 0;
     this.typedValue = '';
     this.submission = alreadySubmitted;
+    this.menuOpen = false;
 
     document.removeEventListener('keydown', this._onKeyDown);
     document.addEventListener('keydown', this._onKeyDown);
-    if (window.visualViewport) {
+    if (!this.docked && window.visualViewport) {
       window.visualViewport.removeEventListener('resize', this._onViewportResize);
       window.visualViewport.removeEventListener('scroll', this._onViewportResize);
       window.visualViewport.addEventListener('resize', this._onViewportResize);
@@ -81,6 +91,7 @@ export class AnswerDrawerController {
   close() {
     this.cloze = null;
     this.submission = null;
+    this.menuOpen = false;
     document.removeEventListener('keydown', this._onKeyDown);
     if (window.visualViewport) {
       window.visualViewport.removeEventListener('resize', this._onViewportResize);
@@ -91,6 +102,7 @@ export class AnswerDrawerController {
   }
 
   _syncKeyboardOffset() {
+    if (this.docked) return;
     const wrap = this.mountEl.querySelector('.answer-drawer-wrap');
     if (!wrap || !window.visualViewport) return;
     const vv = window.visualViewport;
@@ -104,7 +116,12 @@ export class AnswerDrawerController {
 
     if (e.key === 'Escape') {
       e.preventDefault();
-      this.close();
+      if (this.menuOpen) {
+        this.menuOpen = false;
+        this.render();
+      } else {
+        this.close();
+      }
       return;
     }
 
@@ -118,9 +135,10 @@ export class AnswerDrawerController {
     }
   }
 
-  _setMode(nextMode) {
-    if (this.mode === nextMode) return;
+  _toggleMode() {
+    const nextMode = this.mode === 'tiles' ? 'type' : 'tiles';
     this.mode = nextMode;
+    this.menuOpen = false;
     this.onModeChange?.(nextMode);
     this._syncPrefixToCurrentMode();
     this.render();
@@ -153,6 +171,7 @@ export class AnswerDrawerController {
 
   _handleHint() {
     if (this.submission || !this.unitInfo) return;
+    this.menuOpen = false;
     const { isPhrase, units } = this.unitInfo;
     this.hintCount = Math.min(units.length, this.hintCount + 1);
 
@@ -172,10 +191,12 @@ export class AnswerDrawerController {
     this.placedTileIds = nextPlaced;
 
     if (this.hintCount >= units.length) {
-      this._finalize('wrong', 'full_hint', `Answer: “${this.cloze.text}” — marked yellow to practice again.`);
+      playWrongSound();
+      this._finalize('wrong', 'full_hint', `Answer: “${this.cloze.text}” — marked yellow.`);
       return;
     }
 
+    playHintSound();
     this.render();
     if (this.mode === 'type') {
       requestAnimationFrame(() => {
@@ -200,6 +221,7 @@ export class AnswerDrawerController {
 
   _handleCheck() {
     if (this.submission || !this.cloze) return;
+    this.menuOpen = false;
     const rawUser = this._getCurrentUserAnswer();
     if (!rawUser.trim()) {
       const input = this.mountEl.querySelector('#drawer-type-input');
@@ -212,28 +234,34 @@ export class AnswerDrawerController {
 
     if (actual === expected) {
       const nextCount = (this.cloze.correctCount || 0) + 1;
+      playCorrectSound(nextCount >= 3);
       const tierMsg =
         nextCount >= 3
-          ? `Nice! Mastered (${nextCount}× · Deep Green)`
+          ? `Mastered! (${nextCount}× · Deep Green)`
           : `Correct! (${nextCount}× · Light Green)`;
       this._finalize('correct', this.mode, tierMsg);
     } else {
+      playWrongSound();
       this._finalize('wrong', this.mode, `Answer: “${this.cloze.text}” — saved in yellow.`);
     }
   }
 
   _handleDontKnow() {
     if (this.submission || !this.cloze) return;
+    this.menuOpen = false;
+    playWrongSound();
     this._finalize('wrong', 'dont_know', `Answer: “${this.cloze.text}” — marked yellow.`);
   }
 
   _handleAlreadyKnow() {
     if (this.submission || !this.cloze) return;
+    this.menuOpen = false;
     const nextCount = (this.cloze.correctCount || 0) + 1;
+    playCorrectSound(nextCount >= 3);
     const tierMsg =
       nextCount >= 3
-        ? `Known — Mastered (${nextCount}× · Deep Green)`
-        : `Known — Recalled (${nextCount}× · Light Green)`;
+        ? `Known — Mastered (${nextCount}×)`
+        : `Known — Recalled (${nextCount}×)`;
     this._finalize('correct', 'already_know', tierMsg);
   }
 
@@ -253,6 +281,7 @@ export class AnswerDrawerController {
     if (this.submission) return;
     if (this.placedTileIds.includes(tileId)) return;
     if (this.placedTileIds.length >= this.unitInfo.units.length) return;
+    playTileTap();
     this.placedTileIds.push(tileId);
     this.render();
   }
@@ -260,6 +289,7 @@ export class AnswerDrawerController {
   _handleSlotRemove(slotIndex) {
     if (this.submission) return;
     if (slotIndex < this.hintCount) return;
+    playTileTap();
     this.placedTileIds.splice(slotIndex, 1);
     this.render();
   }
@@ -271,7 +301,14 @@ export class AnswerDrawerController {
     }
 
     const status = getClozeStatus(this.cloze);
-    const statusLabel = getStatusLabel(status, this.cloze);
+    const shortStatus =
+      status === 'gray'
+        ? 'New'
+        : status === 'yellow'
+        ? (this.cloze.correctCount || 0) > 0
+          ? `Retry (${this.cloze.correctCount}×)`
+          : 'Practice'
+        : `${this.cloze.correctCount || 1}×`;
     const { isPhrase, units } = this.unitInfo;
     const tileMap = new Map(this.scrambledBank.map((t) => [t.id, t.value]));
     const unitNoun = isPhrase ? 'word' : 'letter';
@@ -288,7 +325,7 @@ export class AnswerDrawerController {
             : 'wrong'
         }">
           <span>${this.submission.result === 'correct' ? '✓' : '★'} ${escapeHtml(this.submission.message)}</span>
-          <button type="button" class="drawer-small-action" id="drawer-lookup-after" style="color:inherit;text-decoration:underline;">
+          <button type="button" class="drawer-small-action" id="drawer-lookup-after" style="color:inherit;text-decoration:underline;flex-shrink:0;">
             Look up
           </button>
         </div>
@@ -303,7 +340,7 @@ export class AnswerDrawerController {
         title="Hint: reveal next ${unitNoun} (${remainingHints} left)"
         aria-label="Hint (${remainingHints} left)"
         ${this.submission || remainingHints === 0 ? 'disabled' : ''}
-      >💡</button>
+      ><span>💡</span></button>
     `;
 
     const inputAreaHtml =
@@ -398,30 +435,54 @@ export class AnswerDrawerController {
         </div>
       `;
 
-    this.mountEl.innerHTML = `
-      <div class="answer-drawer-wrap">
-        <section class="answer-drawer" role="region" aria-label="Fill in the blank">
-          <div class="drawer-top-row">
-            <div class="mode-switch" role="tablist" aria-label="Answer input mode">
-              <button type="button" class="mode-tab ${this.mode === 'tiles' ? 'active' : ''}" data-mode="tiles">
-                Tiles
-              </button>
-              <button type="button" class="mode-tab ${this.mode === 'type' ? 'active' : ''}" data-mode="type">
-                Type
-              </button>
-            </div>
+    const overflowMenuHtml = this.menuOpen
+      ? `
+        <div class="drawer-overflow-menu" role="menu">
+          <button type="button" class="overflow-menu-item" id="drawer-lookup-btn" role="menuitem">
+            🔍 Look up meaning
+          </button>
+          <button type="button" class="overflow-menu-item danger" id="drawer-remove-btn" role="menuitem">
+            🗑 Remove blank
+          </button>
+        </div>
+      `
+      : '';
 
-            <div class="drawer-meta-right">
-              <span class="drawer-status-chip ${status}">${escapeHtml(statusLabel)}</span>
-              <button type="button" class="drawer-small-action" id="drawer-lookup-btn" title="Look up">
-                Look up
+    this.mountEl.innerHTML = `
+      <div class="${this.docked ? 'answer-drawer-docked' : 'answer-drawer-wrap'}">
+        <section class="answer-drawer ${this.docked ? 'is-docked' : ''}" role="region" aria-label="Fill in the blank">
+          <div class="drawer-mini-strip">
+            <span class="drawer-mini-status ${status}" title="${escapeHtml(getStatusLabel(status, this.cloze))}">
+              <span class="mini-status-dot ${status}"></span>
+              <span>${escapeHtml(shortStatus)}</span>
+            </span>
+
+            <div class="drawer-mini-tools">
+              <button
+                type="button"
+                class="drawer-tool-icon"
+                id="drawer-mode-toggle"
+                title="${this.mode === 'tiles' ? 'Switch to Type mode' : 'Switch to Tile mode'}"
+                aria-label="${this.mode === 'tiles' ? 'Switch to Type mode' : 'Switch to Tile mode'}"
+              >
+                ${this.mode === 'tiles' ? '⌨️' : '🧩'}
               </button>
-              <button type="button" class="drawer-small-action danger" id="drawer-remove-btn" title="Remove this blank">
-                Remove
-              </button>
-              <button type="button" class="drawer-small-action" id="drawer-close-btn" aria-label="Close drawer">
-                ✕
-              </button>
+              <div class="drawer-overflow-anchor">
+                <button
+                  type="button"
+                  class="drawer-tool-icon"
+                  id="drawer-more-btn"
+                  title="More actions (Look up / Remove)"
+                  aria-label="More actions"
+                  aria-expanded="${this.menuOpen}"
+                >•••</button>
+                ${overflowMenuHtml}
+              </div>
+              ${
+                !this.docked
+                  ? `<button type="button" class="drawer-tool-icon" id="drawer-close-btn" aria-label="Close">✕</button>`
+                  : ''
+              }
             </div>
           </div>
 
@@ -432,12 +493,16 @@ export class AnswerDrawerController {
       </div>
     `;
 
-    this.mountEl.querySelectorAll('[data-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => this._setMode(btn.getAttribute('data-mode')));
+    this.mountEl.querySelector('#drawer-mode-toggle')?.addEventListener('click', () => this._toggleMode());
+    this.mountEl.querySelector('#drawer-more-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.menuOpen = !this.menuOpen;
+      this.render();
     });
-
     this.mountEl.querySelector('#drawer-close-btn')?.addEventListener('click', () => this.close());
     this.mountEl.querySelector('#drawer-lookup-btn')?.addEventListener('click', () => {
+      this.menuOpen = false;
+      this.render();
       this.onLookup?.(this.cloze.text, this.cloze.sentenceText);
     });
     this.mountEl.querySelector('#drawer-lookup-after')?.addEventListener('click', () => {
@@ -445,6 +510,7 @@ export class AnswerDrawerController {
     });
     this.mountEl.querySelector('#drawer-remove-btn')?.addEventListener('click', () => {
       const id = this.cloze.id;
+      this.menuOpen = false;
       this.close();
       this.onRemoveCloze?.(id);
     });

@@ -167,6 +167,13 @@ button:focus-visible, input:focus-visible {
   display: flex;
   align-items: baseline;
   gap: 6px;
+  white-space: nowrap;
+}
+
+.brand-en {
+  font-weight: 600;
+  color: var(--orange-600);
+  font-size: 14px;
 }
 
 .brand-sub {
@@ -1977,14 +1984,23 @@ button,
   width: 44px;
   min-width: 44px;
   height: 44px;
+  padding: 0;
   border-radius: 12px;
   background: var(--orange-50);
   border: 1.5px solid var(--orange-200);
   color: var(--orange-700);
   font-size: 18px;
-  display: grid;
-  place-items: center;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.14s ease;
+}
+
+.hint-btn-compact span {
+  display: block;
+  line-height: 1;
+  transform: translateX(-0.5px);
 }
 
 .hint-btn-compact:hover:not(:disabled) {
@@ -2305,36 +2321,44 @@ button,
   box-shadow: var(--shadow-sm);
 }
 
-/* Stage 2: Dedicated Single-Sentence Focus Stage */
+/* Hide global topbar during Dedicated Focus Drill so sentence + drawer never overlap! */
+body.is-drill-mode .topbar {
+  display: none;
+}
+
+/* Stage 2: Dedicated Single-Sentence Focus Stage (True Docked Split Layout) */
 .drill-stage {
-  max-width: 720px;
+  max-width: 700px;
   width: 100%;
   margin: 0 auto;
-  padding: 18px 18px 310px;
-  min-height: calc(100vh - 64px);
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px calc(12px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
 }
 
 .drill-topbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 24px;
+  gap: 8px;
 }
 
 .drill-progress-wrap {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .drill-progress-track {
   flex: 1;
-  height: 9px;
+  height: 8px;
   border-radius: var(--radius-pill);
   background: var(--border-soft);
   overflow: hidden;
@@ -2348,7 +2372,7 @@ button,
 }
 
 .drill-progress-count {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--ink-secondary);
   white-space: nowrap;
@@ -2357,12 +2381,12 @@ button,
 .drill-score-tally {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 11px;
+  gap: 7px;
+  padding: 5px 9px;
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
   border: 1px solid var(--border-soft);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -2377,10 +2401,167 @@ button,
 
 .drill-focus-area {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 12px 0 28px;
+  padding: 4px 0;
+}
+
+.drill-drawer-slot {
+  flex-shrink: 0;
+}
+
+.answer-drawer-docked {
+  width: 100%;
+}
+
+.answer-drawer.is-docked {
+  max-width: 100%;
+  box-shadow: var(--shadow-md);
+  padding: 12px 14px 14px;
+  border-radius: 22px;
+  animation: none;
+}
+
+/* Whisper-Thin 1-Row Drawer Utility Strip */
+.drawer-mini-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.drawer-mini-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.mini-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.mini-status-dot.gray { background: var(--cloze-gray-border); }
+.mini-status-dot.yellow { background: var(--cloze-yellow-border); }
+.mini-status-dot.green1 { background: var(--cloze-green1-border); }
+.mini-status-dot.green2 { background: var(--cloze-green2-bg); }
+
+.drawer-mini-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.drawer-tool-icon {
+  height: 28px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s ease;
+}
+
+.drawer-tool-icon:hover {
+  background: var(--orange-100);
+  color: var(--orange-700);
+}
+
+.drawer-overflow-anchor {
+  position: relative;
+}
+
+.drawer-overflow-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  min-width: 168px;
+  background: #261e18;
+  color: #fff;
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 70;
+}
+
+.overflow-menu-item {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  transition: background 0.12s ease;
+}
+
+.overflow-menu-item:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.overflow-menu-item.danger {
+  color: #fca5a5;
+}
+
+/* Sound Toggle Switch in Settings */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background: var(--border-strong);
+  border-radius: 999px;
+  transition: background 0.18s ease;
+}
+
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  left: 3px;
+  top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.18s ease;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background: var(--green-500);
+}
+
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(20px);
 }
 
 .drill-focus-card {
@@ -2579,8 +2760,59 @@ button,
 }
 
 @media (max-width: 520px) {
+  .topbar-inner {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .brand {
+    gap: 7px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .brand-name {
+    font-size: 16px;
+  }
+
+  .brand-en {
+    display: none;
+  }
+
+  .topbar-nav {
+    gap: 4px;
+  }
+
+  .nav-pill {
+    padding: 6px 9px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
+  .sync-pill {
+    padding: 6px 9px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .topbar-nav .icon-btn {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
   .drill-focus-card {
-    padding: 22px 18px 26px;
+    padding: 18px 16px 22px;
+    border-radius: 20px;
+  }
+
+  .drill-sentence-text {
+    font-size: 20px;
+    line-height: 1.7;
   }
 
   .review-setup-card {

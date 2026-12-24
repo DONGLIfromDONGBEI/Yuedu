@@ -6,8 +6,9 @@
  *  3. 'summary' — Session score, accuracy %, recalled/missed stats, missed-word recap, and Retry Missed CTA
  */
 
-import { computeClozeStats, getClozeStatus } from '../storage.js?v=1.5';
-import { AnswerDrawerController } from './answerDrawer.js?v=1.5';
+import { computeClozeStats, getClozeStatus } from '../storage.js?v=1.6';
+import { AnswerDrawerController } from './answerDrawer.js?v=1.6';
+import { isSoundEnabled, playDrillCompleteSound } from '../soundEffects.js?v=1.6';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -40,6 +41,7 @@ export class ReviewController {
       onRemoveCloze,
       onLookup,
       onModeChange,
+      onToggleSound,
       showToast,
     }
   ) {
@@ -57,6 +59,7 @@ export class ReviewController {
     this.onRemoveCloze = onRemoveCloze;
     this.onLookup = onLookup;
     this.onModeChange = onModeChange;
+    this.onToggleSound = onToggleSound;
     this.showToast = showToast;
 
     // 3-stage UI state
@@ -87,6 +90,7 @@ export class ReviewController {
   }
 
   destroy() {
+    document.body.classList.remove('is-drill-mode');
     if (this.drawer) {
       this.drawer.onClose = null;
       this.drawer.close();
@@ -257,6 +261,7 @@ export class ReviewController {
   }
 
   render() {
+    document.body.classList.toggle('is-drill-mode', this.stage === 'drill');
     if (this.drawer) {
       this.drawer.onClose = null;
       this.drawer.close();
@@ -467,36 +472,50 @@ export class ReviewController {
 
     const total = this.drillSteps.length;
     const progressPct = Math.round(((this.currentStepIdx) / total) * 100);
+    const soundOn = isSoundEnabled();
 
     this.container.innerHTML = `
       <main class="drill-stage">
         <div class="drill-topbar">
-          <button type="button" class="icon-btn" id="drill-exit-btn">← Exit</button>
+          <button type="button" class="icon-btn" id="drill-exit-btn" style="padding:6px 11px;">← Exit</button>
 
           <div class="drill-progress-wrap" aria-label="Drill progress">
             <div class="drill-progress-track">
               <div class="drill-progress-fill" id="drill-progress-fill" style="width:${progressPct}%;"></div>
             </div>
-            <span class="drill-progress-count" id="drill-progress-count">${this.currentStepIdx + 1} / ${total}</span>
+            <span class="drill-progress-count" id="drill-progress-count">${this.currentStepIdx + 1}/${total}</span>
           </div>
 
           <div class="drill-score-tally" id="drill-score-tally">
             <span class="tally-ok">✓ ${this.sessionStats.correct}</span>
             <span class="tally-miss">★ ${this.sessionStats.wrong}</span>
           </div>
+
+          <button type="button" class="icon-btn" id="drill-sound-btn" title="${
+            soundOn ? 'Mute sound effects' : 'Enable sound effects'
+          }" aria-label="Toggle sound" style="padding:6px 9px;">
+            ${soundOn ? '🔊' : '🔇'}
+          </button>
         </div>
 
         <section class="drill-focus-area" id="drill-focus-area"></section>
-        <div id="drill-drawer-root"></div>
+        <div id="drill-drawer-root" class="drill-drawer-slot"></div>
       </main>
     `;
 
     this.container.querySelector('#drill-exit-btn')?.addEventListener('click', () => this._exitDrill());
+    this.container.querySelector('#drill-sound-btn')?.addEventListener('click', async (e) => {
+      const next = !isSoundEnabled();
+      await this.onToggleSound?.(next);
+      e.currentTarget.textContent = next ? '🔊' : '🔇';
+      e.currentTarget.title = next ? 'Mute sound effects' : 'Enable sound effects';
+    });
 
     const drawerRoot = this.container.querySelector('#drill-drawer-root');
     this.drawer = new AnswerDrawerController({
       mountEl: drawerRoot,
       initialMode: this.inputMode,
+      docked: true,
       onModeChange: (m) => {
         this.inputMode = m;
         this.onModeChange?.(m);
@@ -638,8 +657,12 @@ export class ReviewController {
       this.currentStepIdx += 1;
       this._openCurrentDrillStep();
     } else {
-      this.drawer?.close();
+      playDrillCompleteSound();
       this.stage = 'summary';
+      if (this.drawer) {
+        this.drawer.onClose = null;
+        this.drawer.close();
+      }
       this.render();
       window.scrollTo({ top: 0 });
     }
