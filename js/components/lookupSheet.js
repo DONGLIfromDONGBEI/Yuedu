@@ -7,7 +7,7 @@
  *  - Hidden tap-to-reveal Chinese meaning
  */
 
-import { estimateSyllables, lookupSelection, speakEnglishText } from '../dictionary.js?v=1.6';
+import { estimateSyllables, lookupSelection, speakEnglishText } from '../dictionary.js?v=1.6.1';
 
 function escapeHtml(str) {
   return String(str || '')

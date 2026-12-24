@@ -8,15 +8,15 @@
  *  - Single-paragraph surgical updates (< 2ms) & delegated listeners
  */
 
-import { generateId, getClozeStatus } from '../storage.js?v=1.6';
+import { generateId, getClozeStatus } from '../storage.js?v=1.6.1';
 import {
   buildParagraphSegments,
   extractSentenceContext,
   hasClozeOverlap,
   tokenizeSegment,
   trimSelectionOffsets,
-} from '../textEngine.js?v=1.6';
-import { AnswerDrawerController } from './answerDrawer.js?v=1.6';
+} from '../textEngine.js?v=1.6.1';
+import { AnswerDrawerController } from './answerDrawer.js?v=1.6.1';
 
 function escapeHtml(str) {
   return String(str || '')

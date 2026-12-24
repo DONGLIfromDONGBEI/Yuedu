@@ -6,9 +6,9 @@
  *  3. 'summary' — Session score, accuracy %, recalled/missed stats, missed-word recap, and Retry Missed CTA
  */
 
-import { computeClozeStats, getClozeStatus } from '../storage.js?v=1.6';
-import { AnswerDrawerController } from './answerDrawer.js?v=1.6';
-import { isSoundEnabled, playDrillCompleteSound } from '../soundEffects.js?v=1.6';
+import { computeClozeStats, getClozeStatus } from '../storage.js?v=1.6.1';
+import { AnswerDrawerController } from './answerDrawer.js?v=1.6.1';
+import { isSoundEnabled, playDrillCompleteSound } from '../soundEffects.js?v=1.6.1';
 
 function escapeHtml(str) {
   return String(str || '')

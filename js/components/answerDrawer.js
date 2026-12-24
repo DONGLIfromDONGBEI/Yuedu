@@ -6,14 +6,14 @@
  * - Integrated tactile Web Audio sound effects
  */
 
-import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.6';
-import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.6';
+import { getClozeStatus, getStatusLabel } from '../storage.js?v=1.6.1';
+import { getClozeUnits, normalizeAnswer, scrambleUnits } from '../textEngine.js?v=1.6.1';
 import {
   playCorrectSound,
   playHintSound,
   playTileTap,
   playWrongSound,
-} from '../soundEffects.js?v=1.6';
+} from '../soundEffects.js?v=1.6.1';
 
 function escapeHtml(str) {
   return String(str || '')

@@ -15,7 +15,7 @@ import {
   saveCloze,
   saveSettings,
   setMeta,
-} from './storage.js?v=1.6';
+} from './storage.js?v=1.6.1';
 import {
   getCurrentUser,
   pushBookToCloud,
@@ -28,14 +28,14 @@ import {
   subscribeAuthChanges,
   syncAllWithCloud,
   updateBookProgressInCloud,
-} from './cloudSync.js?v=1.6';
-import { SAMPLE_BOOKS, buildStarterClozes } from './sampleBooks.js?v=1.6';
-import { parseUploadedBook } from './epubParser.js?v=1.6';
-import { renderLibraryView } from './components/libraryView.js?v=1.6';
-import { ReaderController } from './components/readerView.js?v=1.6';
-import { ReviewController } from './components/reviewView.js?v=1.6';
-import { openLookupSheet } from './components/lookupSheet.js?v=1.6';
-import { setSoundEnabled } from './soundEffects.js?v=1.6';
+} from './cloudSync.js?v=1.6.1';
+import { SAMPLE_BOOKS, buildStarterClozes } from './sampleBooks.js?v=1.6.1';
+import { parseUploadedBook } from './epubParser.js?v=1.6.1';
+import { renderLibraryView } from './components/libraryView.js?v=1.6.1';
+import { ReaderController } from './components/readerView.js?v=1.6.1';
+import { ReviewController } from './components/reviewView.js?v=1.6.1';
+import { openLookupSheet } from './components/lookupSheet.js?v=1.6.1';
+import { setSoundEnabled } from './soundEffects.js?v=1.6.1';
 
 const state = {
   view: 'library', // 'library' | 'reader' | 'review'
@@ -398,7 +398,7 @@ function openSettingsModal() {
     <div class="modal-card" role="dialog" aria-modal="true" aria-label="Settings">
       <div class="lookup-header" style="margin-bottom:16px;">
         <div>
-          <h3 style="margin:0;font-size:20px;font-weight:800;">跃读 Settings <span style="font-size:12px;font-weight:700;color:var(--orange-600);">v1.6</span></h3>
+          <h3 style="margin:0;font-size:20px;font-weight:800;">跃读 Settings <span style="font-size:12px;font-weight:700;color:var(--orange-600);">v1.6.1</span></h3>
           <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">Local IndexedDB storage + optional Supabase cloud sync.</p>
         </div>
         <button class="lookup-close" id="settings-close-btn" aria-label="Close">✕</button>
